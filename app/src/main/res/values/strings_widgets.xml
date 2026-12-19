@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Favorites widget -->
+    <string name="widget_favorites_name">Favorit</string>
+    <string name="widget_favorites_desc">Film dan serial favoritmu, langsung dari layar utama</string>
+    <string name="widget_favorites_title">Favorit</string>
+    <string name="widget_favorites_empty">Belum ada favorit</string>
+    <string name="widget_favorites_titles">Judul</string>
+
+    <!-- Schedule widget -->
+    <string name="widget_schedule_name">Jadwal tayang</string>
+    <string name="widget_schedule_desc">Episode serial yang tayang hari ini</string>
+    <string name="widget_schedule_header">Jadwal · %1$s</string>
+    <string name="widget_schedule_loading">Memuat jadwal…</string>
+    <string name="widget_schedule_empty">Tidak ada tayangan hari ini</string>
+    <string name="widget_schedule_error">Gagal memuat jadwal</string>
+    <string name="widget_schedule_open">Buka jadwal</string>
+
+    <!-- Stats widget -->
+    <string name="widget_stats_name">Statistik tontonan</string>
+    <string name="widget_stats_desc">Ringkasan waktu menonton, episode, dan judul</string>
+    <string name="widget_stats_title">Statistik</string>
+    <string name="widget_stats_total">Total nonton</string>
+    <string name="widget_stats_episodes">Episode selesai</string>
+    <string name="widget_stats_titles">Judul ditonton</string>
+    <string name="widget_stats_genres">Genre favorit</string>
+    <string name="widget_stats_summary_line">%1$d episode · %2$d judul</string>
+    <string name="widget_stats_empty">Belum ada statistik</string>
+    <string name="widget_stats_empty_hint">Tonton satu episode dulu, angkanya muncul di sini</string>
+
+    <!-- Weekly stats widget -->
+    <string name="widget_weekly_stats_name">Statistik mingguan</string>
+    <string name="widget_weekly_stats_desc">Waktu menonton dan episode selesai minggu ini</string>
+    <string name="widget_weekly_stats_title">Minggu ini</string>
+    <string name="widget_weekly_stats_time">Waktu nonton</string>
+    <string name="widget_weekly_stats_episodes_line">%1$d episode selesai</string>
+    <string name="widget_weekly_stats_avg">Rata-rata / hari</string>
+    <string name="widget_weekly_stats_empty">Belum ada tontonan minggu ini</string>
+
+    <!-- Widget size configure activity -->
+    <string name="widget_config_title">Ukuran widget</string>
+    <string name="widget_config_subtitle">Pilih ukuran untuk %1$s</string>
+    <string name="widget_config_small">Kecil</string>
+    <string name="widget_config_small_desc">2 × 2 · ringkas</string>
+    <string name="widget_config_medium">Sedang</string>
+    <string name="widget_config_medium_desc">4 × 2 · lebar</string>
+    <string name="widget_config_large">Besar</string>
+    <string name="widget_config_large_desc">4 × 4 · penuh</string>
+    <string name="widget_config_confirm">Pasang widget</string>
+    <string name="widget_config_cancel">Batal</string>
+    <string name="widget_config_hint">Ukuran bisa diubah lagi dengan menahan widget di layar utama.</string>
+</resources>

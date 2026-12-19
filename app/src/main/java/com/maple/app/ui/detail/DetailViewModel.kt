@@ -1,0 +1,352 @@
+package com.maple.app.ui.detail
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.maple.app.data.Anime
+import com.maple.app.data.AnimeRepository
+import com.maple.app.data.DownloadItem
+import com.maple.app.data.DownloadRepository
+import com.maple.app.data.DownloadState
+import com.maple.app.data.local.SettingsStore
+import com.maple.app.data.Episode
+import com.maple.app.data.LibraryRepository
+import com.maple.app.data.CollectionListRepository
+import com.maple.app.data.local.CollectionListEntity
+import com.maple.app.data.SeasonEntry
+import com.maple.app.data.rankSimilar
+import com.maple.app.data.local.WatchHistoryEntity
+import com.maple.app.data.local.CollectionStatus
+import com.maple.app.data.local.ContentPreferenceEntity
+import com.maple.app.data.local.TitleNotifyMode
+import android.content.res.Resources
+import com.maple.app.R
+import com.maple.app.util.UiText
+import com.maple.app.util.friendlyText
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Franchise entries worth linking from a detail page. */
+fun relatedSeasons(currentId: String, seasons: List<SeasonEntry>): List<SeasonEntry> =
+    seasons.filter { it.anime.id.isNotBlank() && it.anime.id != currentId }.distinctBy { it.anime.id }
+
+/** A page of episodes as shown in the range picker, e.g. "1–30". */
+data class EpisodeRange(val page: Int, val label: UiText)
+
+data class DetailUiState(
+    val anime: Anime? = null,
+    val loadingInfo: Boolean = true,
+    val infoError: UiText? = null,
+    val latestEpisode: Double? = null,
+    val ranges: List<EpisodeRange> = emptyList(),
+    val selectedPage: Int? = null,
+    val episodes: List<Episode> = emptyList(),
+    val loadingEpisodes: Boolean = true,
+    val episodesError: UiText? = null,
+    val newestFirst: Boolean = false,
+    val episodeQuery: String = "",
+    /** Earliest episode of the series; the primary button plays it when there is no history. */
+    val firstEpisode: Episode? = null,
+    /** Titles with closely matching genres, shown as "Judul Serupa". */
+    val similar: List<Anime> = emptyList(),
+    /** The whole franchise in airing order (this anime included), shown as "Season & Terkait". */
+    val seasons: List<SeasonEntry> = emptyList(),
+    /** Trailer URL from the detail page; empty when there is none. */
+    val trailer: String = "",
+)
+
+class DetailViewModel(
+    private val repo: AnimeRepository,
+    private val library: LibraryRepository,
+    private val downloads: DownloadRepository,
+    private val settings: SettingsStore,
+    private val collections: CollectionListRepository,
+    saved: SavedStateHandle,
+) : ViewModel() {
+
+    val animeId: String = checkNotNull(saved["animeId"])
+
+    private val _state = MutableStateFlow(DetailUiState(anime = repo.cachedAnime(animeId)))
+    val state: StateFlow<DetailUiState> = _state.asStateFlow()
+
+    val isFavorite: StateFlow<Boolean> =
+        library.isFavorite(animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val collectionStatus: StateFlow<CollectionStatus?> =
+        library.collectionStatus(animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val preference: StateFlow<ContentPreferenceEntity?> =
+        library.titlePreference("ANIME", animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val progress: StateFlow<Map<String, WatchHistoryEntity>> =
+        library.progressFor(animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private var episodeJob: Job? = null
+    private var searchJob: Job? = null
+
+    init {
+        loadInfo()
+        loadEpisodes()
+    }
+
+    fun loadInfo() {
+        _state.update { it.copy(loadingInfo = true, infoError = null) }
+        viewModelScope.launch {
+            repo.detailWithSeasons(animeId)
+                .onSuccess { d ->
+                    _state.update {
+                        it.copy(anime = d.anime, loadingInfo = false, seasons = watchOrder(d.anime, d.seasons), trailer = d.anime.trailer)
+                    }
+                    loadSimilar(d.anime)
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(loadingInfo = false, infoError = e.friendlyText()) }
+                    // The detail endpoint can be unreachable (upstream/Cloudflare) — the cached
+                    // list data still carries genres, so "Judul Serupa" keeps working.
+                    repo.cachedAnime(animeId)?.let { loadSimilar(it) }
+                }
+        }
+    }
+
+    /** Titles whose genres resemble this anime's, from a genre-filtered pool, without its own franchise. */
+    private suspend fun loadSimilar(anime: Anime) {
+        if (anime.genres.isEmpty()) return
+        val candidates = repo.similarCandidates(anime).getOrNull().orEmpty()
+        _state.update { s ->
+            if (s.anime?.id != anime.id) return@update s
+            s.copy(similar = rankSimilar(anime, candidates, exclude = s.seasons.map { it.anime.id }.toSet()))
+        }
+    }
+
+    fun loadEpisodes() {
+        episodeJob?.cancel()
+        _state.update { it.copy(loadingEpisodes = true, episodesError = null) }
+        episodeJob = viewModelScope.launch {
+            val newest = repo.episodePage(animeId, 0).getOrElse { e ->
+                _state.update { it.copy(loadingEpisodes = false, episodesError = e.friendlyText()) }
+                return@launch
+            }
+            val latest = newest.maxOfOrNull { it.sortKey }?.takeIf { it != Double.MAX_VALUE }
+            // LK21 serves a whole title on page 0, so there is one range.
+            _state.update { it.copy(latestEpisode = latest, ranges = buildRanges(1, latest)) }
+            selectPage(0)
+        }
+    }
+
+    private fun buildRanges(pageCount: Int, latest: Double?): List<EpisodeRange> =
+        listOf(EpisodeRange(0, UiText(R.string.watch_range_all)))
+
+    fun selectPage(page: Int) {
+        _state.update { it.copy(selectedPage = page, loadingEpisodes = true, episodesError = null, episodeQuery = "") }
+        viewModelScope.launch {
+            repo.episodePage(animeId, page)
+                .onSuccess { eps ->
+                    if (eps.isEmpty() && page > 0) {
+                        // Our page-count estimate overshot (gaps in numbering); drop the empty range.
+                        _state.update { s -> s.copy(ranges = s.ranges.filterNot { it.page == page }) }
+                        selectPage(page - 1)
+                        return@onSuccess
+                    }
+                    if (_state.value.selectedPage == page) {
+                        _state.update { it.copy(episodes = eps, loadingEpisodes = false) }
+                        updatePrimary(eps, page)
+                    }
+                }
+                .onFailure { e -> _state.update { it.copy(loadingEpisodes = false, episodesError = e.friendlyText()) } }
+        }
+    }
+
+    private suspend fun updatePrimary(loaded: List<Episode>, page: Int) {
+        if (_state.value.firstEpisode != null) return
+        val lastPage = _state.value.ranges.maxOfOrNull { it.page } ?: 0
+        val pageEpisodes = if (page == lastPage) loaded else repo.episodePage(animeId, lastPage).getOrNull().orEmpty()
+        _state.update { it.copy(firstEpisode = pageEpisodes.minByOrNull { e -> e.sortKey }) }
+    }
+
+    fun toggleOrder() = _state.update { it.copy(newestFirst = !it.newestFirst) }
+
+    fun searchEpisode(query: String) {
+        val digits = query.filter { it.isDigit() || it == '.' }
+        _state.update { it.copy(episodeQuery = digits) }
+        searchJob?.cancel()
+        if (digits.isBlank()) {
+            _state.value.selectedPage?.let { selectPage(it) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(350)
+            _state.update { it.copy(loadingEpisodes = true, episodesError = null) }
+            repo.searchEpisodes(animeId, digits)
+                .onSuccess { eps ->
+                    // Exact match first, then the rest of the substring matches.
+                    val sorted = eps.sortedWith(compareBy<Episode> { it.number != digits }.thenBy { it.sortKey })
+                    _state.update { it.copy(episodes = sorted, loadingEpisodes = false) }
+                }
+                .onFailure { e -> _state.update { it.copy(loadingEpisodes = false, episodesError = e.friendlyText()) } }
+        }
+    }
+
+    /** episodeId -> download, for the per-episode download button. */
+    val downloadMap: StateFlow<Map<String, DownloadItem>> =
+        downloads.forAnime(animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Resolved by the screen against the app locale; a lambda so counts can use plurals. */
+    private val _messages = MutableStateFlow<((Resources) -> String)?>(null)
+    val messages: StateFlow<((Resources) -> String)?> = _messages.asStateFlow()
+    private fun say(text: UiText) { _messages.value = text::resolve }
+    private fun say(@androidx.annotation.StringRes id: Int, vararg args: Any) = say(UiText(id, args.toList()))
+    fun messageShown() { _messages.value = null }
+
+    fun download(episode: Episode) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch {
+            val prefs = settings.settings.first()
+            say(R.string.watch_msg_preparing_episode, episode.number)
+            downloads.download(anime, episode, prefs.downloadQuality, prefs.downloadWifiOnly)
+                .onSuccess { say(R.string.watch_msg_queued_episode, episode.number) }
+                .onFailure { say(UiText(R.string.common_download_failed, listOf(it.friendlyText()))) }
+        }
+    }
+
+    /**
+     * Bulk-download episodes [from]..[to] (inclusive; null = no bound), oldest first, skipping ones already stored or
+     * queued. At most [MAX_BULK_DOWNLOAD] per tap, starting at the low end, so "90 to 120" queues 90 first.
+     */
+    fun downloadEpisodes(from: Double?, to: Double?) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch {
+            val newest = repo.episodePage(animeId, 0).getOrNull()?.maxByOrNull { it.sortKey }
+            if (newest == null || newest.sortKey == Double.MAX_VALUE) {
+                say(R.string.watch_msg_no_episodes_download)
+                return@launch
+            }
+            val inFlight = downloads.forAnime(animeId).first()
+            val all = repo.episodePage(animeId, 0).getOrNull().orEmpty()
+            val pending = all.filter { ep -> inFlight[ep.id]?.let { it.state == DownloadState.DONE || it.inProgress } != true }
+            val inRange = episodesInRange(pending, from, to)
+            val targets = inRange.take(MAX_BULK_DOWNLOAD)
+            if (targets.isEmpty()) {
+                say(if (all.any { episodesInRange(listOf(it), from, to).isNotEmpty() }) R.string.watch_msg_all_saved else R.string.watch_msg_none_in_range)
+                return@launch
+            }
+            if (inRange.size > targets.size) say(R.string.watch_msg_more_in_range, MAX_BULK_DOWNLOAD)
+            val prefs = settings.settings.first()
+            _messages.value = { it.getQuantityString(R.plurals.watch_msg_preparing_count, targets.size, targets.size) }
+            var queued = 0
+            for (ep in targets) {
+                downloads.download(anime, ep, prefs.downloadQuality, prefs.downloadWifiOnly)
+                    .onSuccess { queued++ }
+            }
+            _messages.value = { it.getQuantityString(R.plurals.watch_msg_queued_count, queued, queued) }
+        }
+    }
+
+    private companion object {
+        /** Guard so "unduh semua" on long-running shows never explodes into 1000 stream requests. */
+        const val MAX_BULK_DOWNLOAD = 30
+    }
+
+    fun deleteDownload(episode: Episode) {
+        viewModelScope.launch {
+            downloads.delete(episode.id)
+            say(R.string.watch_msg_download_removed, episode.number)
+        }
+    }
+
+    fun toggleFavorite() {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch { library.setFavorite(anime, !isFavorite.value) }
+    }
+
+    fun setCollectionStatus(status: CollectionStatus?) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch { library.setCollectionStatus(anime, status) }
+    }
+
+    fun setHiddenFromContinue(hidden: Boolean) = viewModelScope.launch {
+        library.hideAnimeFromContinue(animeId, hidden)
+    }
+
+    fun setNotificationMode(mode: TitleNotifyMode) = viewModelScope.launch {
+        library.updateTitlePreference("ANIME", animeId) { it.copy(notifyMode = mode.name) }
+    }
+
+    fun setAutoDownload(enabled: Boolean) = viewModelScope.launch {
+        // The download worker follows the collection; enabling this for an unsaved title
+        // would otherwise look active but never download anything.
+        val anime = _state.value.anime
+        if (enabled && anime != null && !library.isFavorite(animeId).first()) {
+            library.setCollectionStatus(anime, CollectionStatus.PLANNED)
+        }
+        library.updateTitlePreference("ANIME", animeId) { it.copy(autoDownload = enabled) }
+    }
+
+    /** Custom lists this anime belongs to, plus the picker's list catalogue. */
+    val lists: StateFlow<List<CollectionListEntity>> =
+        collections.lists.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val listMemberships: StateFlow<Set<Long>> =
+        collections.memberships("ANIME", animeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun toggleList(listId: Long, add: Boolean) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch {
+            if (add) collections.addItem(listId, "ANIME", animeId, anime.title, anime.poster)
+            else collections.removeItem(listId, "ANIME", animeId)
+        }
+    }
+
+    fun createListAndAdd(name: String, emoji: String?) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch {
+            val id = collections.createList(name, emoji)
+            if (id > 0) collections.addItem(id, "ANIME", animeId, anime.title, anime.poster)
+        }
+    }
+
+    fun setPersonal(rating: Int, note: String) = viewModelScope.launch {
+        library.setPersonal("ANIME", animeId, rating, note)
+        say(R.string.ux_personal_saved)
+    }
+
+    fun markEpisode(episode: Episode, watched: Boolean) {
+        val anime = _state.value.anime ?: return
+        viewModelScope.launch {
+            library.markEpisode(anime, episode, watched)
+            say(R.string.ux_progress_updated)
+        }
+    }
+
+    fun restartEpisode(episode: Episode) = viewModelScope.launch {
+        library.restartEpisode(episode.id)
+        say(R.string.ux_progress_updated)
+    }
+
+    fun markBefore(episode: Episode) {
+        val anime = _state.value.anime ?: return
+        val targets = _state.value.episodes.filter { it.sortKey < episode.sortKey }
+        viewModelScope.launch {
+            library.markEpisodes(anime, targets, true)
+            say(R.string.ux_progress_updated)
+        }
+    }
+
+    /** Displayed list respects the order toggle; search results keep relevance order. */
+    fun displayed(state: DetailUiState): List<Episode> = when {
+        state.episodeQuery.isNotBlank() -> state.episodes
+        state.newestFirst -> state.episodes.sortedByDescending { it.sortKey }
+        else -> state.episodes.sortedBy { it.sortKey }
+    }
+}
+
+/** Episodes whose number is within [from]..[to] (null = unbounded), oldest first; unnumbered ones are left out. */
+fun episodesInRange(episodes: List<Episode>, from: Double?, to: Double?): List<Episode> =
+    episodes.filter { it.sortKey != Double.MAX_VALUE && (from == null || it.sortKey >= from) && (to == null || it.sortKey <= to) }
+        .sortedBy { it.sortKey }

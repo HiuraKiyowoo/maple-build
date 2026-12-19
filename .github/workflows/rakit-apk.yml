@@ -1,0 +1,179 @@
+name: Rakit & Rilis APK
+
+# Proyek build berdiri sendiri (bukan fork): kode + workflow + keystore tetap.
+# Rilis selalu ke tag TETAP `apk-terbaru`, jadi URL unduhan tidak berubah tiap build.
+on:
+  # Pemicu push ke main DIHAPUS: satu commit menghasilkan dua build rilis (push + dispatch),
+  # masing-masing menerbitkan tag v<versi> sendiri, jadi muncul rilis kembar untuk kode yang sama.
+  # Rilis sekarang selalu lewat workflow_dispatch (manual) atau alur release.yml.
+  workflow_dispatch:
+    inputs:
+      jenis:
+        description: "release (bertanda tangan) atau debug"
+        type: choice
+        options: [release, debug]
+        default: release
+      rilis:
+        description: "Terbitkan juga ke GitHub Release (tag apk-terbaru)"
+        type: boolean
+        default: true
+      versi:
+        description: "Paksa versionName (mis. 2.11.3.1.7). Kosongkan untuk otomatis v<tag>.<run>"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  rakit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Cek Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMGR="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          [ -n "$SDKMGR" ] || SDKMGR="$(command -v sdkmanager)"
+          "$SDKMGR" --list_installed 2>/dev/null | sed -n '1,20p' || true
+          for p in "platform-tools" "platforms;android-37" "build-tools;37.0.0"; do
+            if "$SDKMGR" --install "$p" > /dev/null 2>&1; then echo "terpasang: $p"; else echo "dilewati: $p"; fi
+          done
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+
+      - name: Siapkan keystore tetap
+        if: ${{ (github.event.inputs.jenis || 'release') == 'release' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secret keystore belum dipasang."; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          ALIAS="${KEY_ALIAS:-maple}"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$ALIAS" >/dev/null 2>&1; then
+            ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null \
+              | awk -F, '/PrivateKeyEntry/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); print $1; exit }')
+          fi
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+
+      - name: Tentukan versi dari tag
+        run: |
+          # Hanya tag semver (v2.6.0), BUKAN tag rilis `apk-terbaru` yang juga menempel di commit.
+          TAG=$(git tag --merged HEAD --sort=-v:refname 2>/dev/null | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+          [ -n "$TAG" ] || TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
+          V="${TAG#v}"
+          # Tag boleh 3 komponen (v2.11.2) atau 4 (v2.11.2.0). `IFS=. read -r MA MI PA` menaruh
+          # sisa "2.0" di PA pada tag 4 komponen: aritmetika bash gagal, BASE kosong, dan
+          # versionCode jadi sekadar nomor run (mis. 2) sehingga APK TIDAK BISA menimpa versi lama.
+          # Ambil 3 angka pertama; skema sama dengan rilis lama: 2.11.1.80 -> 21101080.
+          IFS=. read -r -a PARTS <<< "${V%%-*}"
+          angka() { case "$1" in ''|*[!0-9]*) echo 0 ;; *) echo "$1" ;; esac; }
+          MA=$(angka "${PARTS[0]:-}"); MI=$(angka "${PARTS[1]:-}"); PA=$(angka "${PARTS[2]:-}")
+          # Tiap build harus punya code berbeda dan naik: tanpa ini semua build pada tag yang sama
+          # identik (2.7.0 / 20700), updater in-app tidak menawarkan apa pun dan user tidak bisa
+          # membedakan APK lama dari yang baru.
+          RUN=${{ github.run_number }}
+          # versionCode = semua komponen versi dipadatkan basis-100 (2.11.3.1.7 -> 211030107).
+          # Skema lama (MA*1e7 + MI*1e5 + PA*1e3 + run) menghasilkan code LEBIH KECIL dari
+          # build rilis sebelumnya (2.11.3.1.6 -> 21103006), jadi Android menolak pasang
+          # sebagai update dan updater menganggapnya downgrade.
+          CODE=0
+          for p in "${PARTS[@]}"; do
+            a=$(angka "$p")
+            [ "$a" -le 99 ] || a=99
+            CODE=$(( CODE * 100 + a ))
+          done
+          [ "$CODE" -le 2147483647 ] || CODE=2147483647
+          # Nomor build ikut di versionName supaya tiap update terlihat naik (2.7.0.24). Tanpa ini
+          # semua build pada tag yang sama identik, cermin rilis semver tetap v2.7.0, dan pembanding
+          # isNewerRelease selalu false -> banner pembaruan tidak pernah muncul.
+          # versionName bisa dipaksa lewat input `versi`. Dipakai saat nomor otomatis
+          # (v<tag>.<run>) justru lebih KECIL dari versi terpasang, sehingga updater
+          # menganggap build baru sebagai downgrade dan tidak menawarkan apa pun.
+          VNAME="${{ github.event.inputs.versi }}"
+          [ -n "$VNAME" ] || VNAME="$V.$RUN"
+          case "$VNAME" in v*) VNAME="${VNAME#v}" ;; esac
+          echo "versi: $VNAME (code $CODE) dari tag $TAG + build $RUN"
+          {
+            echo "VERSION_NAME=$VNAME"
+            echo "VERSION_CODE=$CODE"
+            echo "UPDATE_REPO=HiuraKiyowoo/maple-build"
+          } >> "$GITHUB_ENV"
+
+      - name: Rakit APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          echo "VERSION_NAME=$VERSION_NAME VERSION_CODE=$VERSION_CODE UPDATE_REPO=$UPDATE_REPO"
+          if [ "${{ github.event.inputs.jenis || 'release' }}" = "debug" ]; then
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          else
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          fi
+
+      - name: Kumpulkan APK + cetak sidik jari
+        run: |
+          mkdir -p keluaran
+          find app/build/outputs/apk -name "*.apk" -exec cp {} keluaran/ \;
+          ls -l keluaran/
+          BT=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
+          for f in keluaran/*.apk; do
+            echo "== $f"; "$BT/apksigner" verify --print-certs "$f" | sed -n '1,4p'
+          done
+          # Bukti identitas: applicationId + label yang benar-benar tertanam di APK
+          A="${BT}aapt"
+          for f in keluaran/*.apk; do
+            "$A" dump badging "$f" 2>/dev/null | grep -E "^package:|application-label:" | head -2
+          done
+
+      - name: Unggah artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: maple-apk
+          path: keluaran/*.apk
+          if-no-files-found: error
+
+      - name: Terbitkan ke tag tetap (apk-terbaru)
+        if: ${{ (github.event.inputs.rilis == null || github.event.inputs.rilis == 'true') && (github.event.inputs.jenis || 'release') == 'release' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${VERSION_NAME:-unknown}"
+          {
+            echo "**Versi:** \`$VER\` · commit \`${GITHUB_SHA:0:7}\` · $(date -u '+%d %b %Y %H:%M UTC')"
+            echo
+            echo "**APK di aset ini (bertanda tangan keystore tetap):**"
+            for f in keluaran/*.apk; do echo "- \`$(basename "$f")\` — $(du -h "$f" | cut -f1)"; done
+            echo
+            echo "**Perubahan terakhir:**"
+            git log -n 10 --pretty=format:"- %s"
+          } > catatan-rilis.md
+          gh release edit apk-terbaru --title "Maple $VER" --notes-file catatan-rilis.md \
+            || gh release create apk-terbaru --title "Maple $VER" --notes-file catatan-rilis.md --target main
+          gh release upload apk-terbaru keluaran/*.apk --clobber
+
+          # Cermin ke tag semver `v<versi>`: aplikasi memeriksa /releases/latest dan membandingkan
+          # tag-nya sebagai vX.Y.Z (`isNewerRelease`). Tag `apk-terbaru` TIDAK dikenali pembanding itu,
+          # jadi tanpa langkah ini banner pembaruan di beranda tidak pernah muncul.
+          TAGV="v$VER"
+          gh release view "$TAGV" >/dev/null 2>&1 \
+            && gh release edit "$TAGV" --title "Maple $VER" --notes-file catatan-rilis.md \
+            || gh release create "$TAGV" --title "Maple $VER" --notes-file catatan-rilis.md || true
+          gh release upload "$TAGV" keluaran/*.apk --clobber
