@@ -171,8 +171,8 @@ class AnimeRepository(
     }
 
     suspend fun stream(episodeId: String): Result<EpisodeStream> = io {
-        val source = client.stream(episodeId)
-        EpisodeStream(episode = episodeCache.values.firstOrNull { list -> list.any { it.id == episodeId } }?.firstOrNull { it.id == episodeId }, sources = listOf(source))
+        val sources = client.streams(episodeId)
+        EpisodeStream(episode = episodeCache.values.firstOrNull { list -> list.any { it.id == episodeId } }?.firstOrNull { it.id == episodeId }, sources = sources)
     }
 
     // ------------------------------------------------------------------ genre helpers

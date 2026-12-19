@@ -6,6 +6,9 @@ import com.maple.app.data.StreamSource
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -87,27 +90,49 @@ class Lk21Client(private val http: OkHttpClient) {
     }
 
     /**
-     * Resolves one playable HLS URL for a title or episode: page -> player iframe -> videonode API ->
-     * playcdn verify -> m3u8. Mirrors the reference scraper's chain.
+     * Resolves every playable HLS URL for a title or episode: page -> player iframes -> videonode API ->
+     * playcdn verify -> m3u8, one source per server. Mirrors the reference scraper's chain.
      */
-    suspend fun stream(id: String): StreamSource {
+    suspend fun streams(id: String): List<StreamSource> {
         val (kind, slug) = splitId(id)
         var html = when {
             kind == TYPE_MOVIE -> fetch("$SITE/$slug").body
             else -> fetch("$SERIES_SITE/$slug").body
         }
-        var iframe = parsePlayers(html).firstOrNull()
-        if (iframe == null) {
+        var players = parsePlayers(html)
+        if (players.isEmpty()) {
             // A series landing page has no player: resolve its first episode instead.
             val first = parseSeasons(html).values.firstOrNull()?.firstOrNull()?.str("slug")
                 ?: throw IOException("no player for $id")
             html = fetch("$SERIES_SITE/$first").body
-            iframe = parsePlayers(html).firstOrNull()
-                ?: throw IOException("no player for $id")
+            players = parsePlayers(html)
         }
-        val hostAndId = Regex("""/iframe3/([^/]+)/([^/?]+)""").find(iframe)
-            ?: throw IOException("unexpected player url $iframe")
-        val (host, videoId) = hostAndId.destructured
+        val targets = players.mapNotNull { iframe ->
+            Regex("""/iframe3/([^/]+)/([^/?]+)""").find(iframe)?.let { iframe to it }
+        }.distinctBy { (_, match) -> match.value }.take(MAX_SERVERS)
+        if (targets.isEmpty()) throw IOException("no player for $id")
+        val sources = coroutineScope {
+            targets.map { (iframe, match) ->
+                async {
+                    val (host, videoId) = match.destructured
+                    resolveOrNull(iframe, host, videoId)
+                }
+            }.awaitAll()
+        }.filterNotNull().distinctBy { it.url }
+        if (sources.isEmpty()) throw IOException("no stream for $id")
+        return sources
+    }
+
+    private suspend fun resolveOrNull(iframe: String, host: String, videoId: String): StreamSource? =
+        try {
+            resolve(iframe, host, videoId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    private suspend fun resolve(iframe: String, host: String, videoId: String): StreamSource {
         val apiRaw = post(
             "https://videonode.de/api.php",
             FormBody.Builder().add("host", host).add("id", videoId).build(),
@@ -342,6 +367,7 @@ class Lk21Client(private val http: OkHttpClient) {
         )
 
         private const val CACHE_MS = 60_000L
+        private const val MAX_SERVERS = 4
         private val DOT_ALL = setOf(RegexOption.DOT_MATCHES_ALL)
         private val CARD = Regex("""<article.*?</article>""", DOT_ALL)
 
