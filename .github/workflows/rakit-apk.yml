@@ -100,6 +100,8 @@ jobs:
             CODE=$(( CODE * 100 + a ))
           done
           [ "$CODE" -le 2147483647 ] || CODE=2147483647
+          # Repo baru tanpa tag semver menghasilkan 0.0.0 -> code 0 dan Android menolak build.
+          [ "$CODE" -gt 0 ] || CODE=1
           # Nomor build ikut di versionName supaya tiap update terlihat naik (2.7.0.24). Tanpa ini
           # semua build pada tag yang sama identik, cermin rilis semver tetap v2.7.0, dan pembanding
           # isNewerRelease selalu false -> banner pembaruan tidak pernah muncul.
