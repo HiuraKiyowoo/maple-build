@@ -5,6 +5,8 @@
     <string name="profile_edit_name">Tukar nama</string>
     <string name="profile_name_label">Nama</string>
     <string name="profile_save">Simpan</string>
+    <string name="mine_profile_level">Tahap %1$d</string>
+    <string name="mine_profile_banner_cd">Buka profil %1$s, tahap %2$d</string>
     <string name="profile_level_title">Tahap %1$d · %2$s</string>
     <string name="profile_level_up">Naik ke tahap %1$d!</string>
     <string name="profile_xp">%1$d / %2$d XP</string>

@@ -53,6 +53,8 @@
     <string name="common_tab_explore">Jelajah</string>
     <string name="common_tab_schedule">Jadwal</string>
     <string name="common_tab_library">Koleksi</string>
+    <string name="common_tab_profile">Profil</string>
+    <string name="common_tab_search">Cari</string>
     <string name="schedule_season_winter">Musim Dingin</string>
     <string name="schedule_season_spring">Musim Semi</string>
     <string name="schedule_season_summer">Musim Panas</string>

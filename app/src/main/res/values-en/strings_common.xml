@@ -53,6 +53,8 @@
     <string name="common_tab_explore">Explore</string>
     <string name="common_tab_schedule">Schedule</string>
     <string name="common_tab_library">Library</string>
+    <string name="common_tab_profile">Profile</string>
+    <string name="common_tab_search">Search</string>
     <string name="schedule_season_winter">Winter</string>
     <string name="schedule_season_spring">Spring</string>
     <string name="schedule_season_summer">Summer</string>

@@ -53,6 +53,8 @@
     <string name="common_tab_explore">Teroka</string>
     <string name="common_tab_schedule">Jadual</string>
     <string name="common_tab_library">Koleksi</string>
+    <string name="common_tab_profile">Profil</string>
+    <string name="common_tab_search">Cari</string>
     <string name="schedule_season_winter">Musim Sejuk</string>
     <string name="schedule_season_spring">Musim Bunga</string>
     <string name="schedule_season_summer">Musim Panas</string>

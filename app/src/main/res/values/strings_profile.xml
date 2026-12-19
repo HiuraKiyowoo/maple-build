@@ -6,6 +6,8 @@
     <string name="profile_name_label">Nama</string>
     <string name="profile_save">Simpan</string>
     <string name="profile_level_title">Level %1$d · %2$s</string>
+    <string name="mine_profile_level">Level %1$d</string>
+    <string name="mine_profile_banner_cd">Buka profil %1$s, level %2$d</string>
     <string name="profile_level_up">Naik ke level %1$d!</string>
     <string name="profile_xp">%1$d / %2$d XP</string>
     <string name="profile_xp_max">%1$d XP · level maksimal</string>

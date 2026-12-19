@@ -8,16 +8,16 @@ import com.maple.app.R
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
-import com.maple.app.ui.components.frostedStyle
-import com.maple.app.ui.components.liquidGlass
-import com.maple.app.ui.components.supportsGlass
 import com.maple.app.ui.components.LocalNavBarPadding
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.HazeState
+import com.maple.app.ui.glass.GlassNavItem
+import com.maple.app.ui.glass.MapleGlassNavBar
+import com.maple.app.ui.glass.backdrop.backdrops.layerBackdrop
+import com.maple.app.ui.glass.backdrop.backdrops.rememberLayerBackdrop
+import com.maple.app.ui.glass.backdrop.isRenderEffectSupported
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,11 +55,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -158,7 +158,8 @@ private enum class Tab(val route: String, @StringRes val label: Int, val icon: I
     HOME(Routes.HOME, R.string.common_tab_home, Icons.Outlined.Home, Icons.Rounded.Home),
     EXPLORE(Routes.EXPLORE, R.string.common_tab_explore, Icons.Outlined.Explore, Icons.Rounded.Explore),
     SCHEDULE(Routes.SCHEDULE, R.string.common_tab_schedule, Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
-    LIBRARY(Routes.LIBRARY, R.string.common_tab_library, Icons.Outlined.VideoLibrary, Icons.Rounded.VideoLibrary),
+    // The Koleksi screen, presented as the user's space: the tab reads "Profil".
+    LIBRARY(Routes.LIBRARY, R.string.common_tab_profile, Icons.Outlined.Person, Icons.Rounded.Person),
 }
 
 /** Detail and player sit on top of the tabs; moving to or from them is a fade under a shared element. */
@@ -255,17 +256,12 @@ fun MapleNavHost(initialTarget: LaunchTarget? = null, onInitialTargetConsumed: (
     // Wide screens get a rail beside the content; phones get a bar floating over it, frosted, with lists padded by
     // LocalNavBarPadding so their last items scroll clear of it.
     val rail = useNavRail(LocalConfiguration.current.screenWidthDp)
-    val hazeState = remember { HazeState() }
+    val glassBackdrop = rememberLayerBackdrop()
+    val glassEnabled = isRenderEffectSupported()
     val density = LocalDensity.current
     var barHeight by remember { mutableStateOf(0.dp) }
     val colors = MaterialTheme.colorScheme
-    val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.primary,
-        selectedTextColor = colors.onSurface,
-        indicatorColor = colors.secondaryContainer,
-        unselectedIconColor = NavInactive,
-        unselectedTextColor = NavInactive,
-    )
+    val barItems = Tab.entries.map { GlassNavItem(stringResource(it.label), it.icon, it.selectedIcon) }
     val railColors = NavigationRailItemDefaults.colors(
         selectedIconColor = colors.primary,
         selectedTextColor = colors.onSurface,
@@ -324,7 +320,11 @@ fun MapleNavHost(initialTarget: LaunchTarget? = null, onInitialTargetConsumed: (
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
           CompositionLocalProvider(LocalNavBarPadding provides navPad) {
-            Box(Modifier.fillMaxSize().hazeSource(hazeState).then(swipeTabs)) {
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (glassEnabled) Modifier.layerBackdrop(glassBackdrop) else Modifier)
+                    .then(swipeTabs),
+            ) {
             SharedTransitionLayout {
                 CompositionLocalProvider(LocalSharedScope provides this, LocalReduceMotion provides reduceMotion) {
                     NavHost(
@@ -379,6 +379,7 @@ fun MapleNavHost(initialTarget: LaunchTarget? = null, onInitialTargetConsumed: (
                                     onPlayDownload = { d -> nav.navigate(Routes.player(d.animeId, d.episodeId, d.episodeNumber)) },
                                     onStats = { nav.navigate(Routes.STATS) },
                                     onSettings = { nav.navigate(Routes.SETTINGS) },
+                                    onOpenProfile = { nav.navigate(Routes.PROFILE) },
                                     onQrSend = { nav.navigate(Routes.QR_EXPORT) },
                                     onQrReceive = { nav.navigate(Routes.QR_SCAN) },
                                 )
@@ -499,38 +500,28 @@ fun MapleNavHost(initialTarget: LaunchTarget? = null, onInitialTargetConsumed: (
           }
             if (!rail) {
                 // Unscoped overload: inside the Row, the RowScope one would be picked otherwise.
-                // Hairline colour follows the theme: a hardcoded dark value drew a black seam
-                // across the bar in the light theme.
-                val hairline = MaterialTheme.colorScheme.outlineVariant
                 androidx.compose.animation.AnimatedVisibility(
                     visible = currentTab != null,
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    NavigationBar(
+                    MapleGlassNavBar(
+                        // Null below Android 12: the bar keeps the same silhouette
+                        // with a solid surface instead of an invisible glass slab.
+                        backdrop = glassBackdrop.takeIf { glassEnabled },
+                        items = barItems,
+                        selectedIndex = currentTab?.let { Tab.entries.indexOf(it) }?.coerceAtLeast(0) ?: 0,
+                        onSelect = { onTab(Tab.entries[it]) },
+                        searchLabel = stringResource(R.string.common_tab_search),
+                        // Search lives inside Jelajah: the tab opens Explore already
+                        // focused on its field (same path as the notification shortcut).
+                        onSearch = { openExplore(null, true) },
                         modifier = Modifier
                             .onSizeChanged { barHeight = with(density) { it.height.toDp() } }
-                            .hazeEffect(hazeState, frostedStyle())
-                            // Android 12+ gets the liquid-glass surface; the hairline stays as the only
-                            // separator on older phones, where glass is a no-op.
-                            .liquidGlass()
-                            .drawBehind {
-                                if (!supportsGlass) drawLine(hairline, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx())
-                            },
-                        containerColor = Color.Transparent,
-                    ) {
-                        Tab.entries.forEach { tab ->
-                            val selected = tab == currentTab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { onTab(tab) },
-                                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, null) },
-                                label = { NavLabel(stringResource(tab.label), selected) },
-                                colors = itemColors,
-                            )
-                        }
-                    }
+                            .navigationBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                 }
             }
         }

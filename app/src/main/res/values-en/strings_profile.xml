@@ -5,6 +5,8 @@
     <string name="profile_edit_name">Edit name</string>
     <string name="profile_name_label">Name</string>
     <string name="profile_save">Save</string>
+    <string name="mine_profile_level">Level %1$d</string>
+    <string name="mine_profile_banner_cd">Open %1$s's profile, level %2$d</string>
     <string name="profile_level_title">Level %1$d · %2$s</string>
     <string name="profile_level_up">Reached level %1$d!</string>
     <string name="profile_xp">%1$d / %2$d XP</string>

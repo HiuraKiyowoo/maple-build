@@ -5,6 +5,8 @@
     <string name="profile_edit_name">修改名称</string>
     <string name="profile_name_label">名称</string>
     <string name="profile_save">保存</string>
+    <string name="mine_profile_level">等级 %1$d</string>
+    <string name="mine_profile_banner_cd">打开 %1$s 的个人资料，等级 %2$d</string>
     <string name="profile_level_title">%1$d 级 · %2$s</string>
     <string name="profile_level_up">升到 %1$d 级！</string>
     <string name="profile_xp">%1$d / %2$d XP</string>
