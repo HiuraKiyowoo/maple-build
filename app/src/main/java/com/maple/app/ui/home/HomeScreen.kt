@@ -137,9 +137,6 @@ import com.maple.app.ui.components.RefreshHairline
 import com.maple.app.ui.components.PosterRow
 import com.maple.app.ui.components.SectionHeader
 import com.maple.app.ui.components.SkeletonBox
-import com.maple.app.util.airTime
-import com.maple.app.util.compactNumber
-import com.maple.app.util.relativeTime
 import com.maple.app.util.mapleViewModel
 import kotlinx.coroutines.delay
 
@@ -181,7 +178,6 @@ fun HomeRoute(
             state = state,
             favoriteIds = favoriteIds,
             onToggleFavorite = vm::toggleFavorite,
-            todayLabel = stringResource(vm.today.full),
             onRefresh = vm::refresh,
             update = update,
             install = install,
@@ -212,7 +208,6 @@ private fun HomeScreen(
     state: HomeUiState,
     favoriteIds: Set<String>,
     onToggleFavorite: (Anime) -> Unit,
-    todayLabel: String,
     onRefresh: () -> Unit,
     update: UpdateRepository.UpdateInfo?,
     install: HomeViewModel.Install,
@@ -327,7 +322,8 @@ private fun HomeScreen(
                         val res = LocalContext.current.resources
                         PosterRow(feed.latest.map { it.anime }, feed.loading, { onAnimeClick(it, "home-latest") }, origin = "home-latest", isNew = { true }, caption = { a ->
                             releases[a.id]?.let { r ->
-                                listOf(r.episodeLabel.trim(), relativeTime(res, r.updatedAt))
+                                val detail = r.episodeLabel.trim().ifBlank { a.displayYear }
+                                listOf(typeLabel(res, a.type), detail)
                                     .filter { it.isNotBlank() }
                                     .joinToString(" · ")
                                     .ifBlank { null }
@@ -348,17 +344,6 @@ private fun HomeScreen(
                 }
             }
 
-            if (feed.loading || feed.today.isNotEmpty()) {
-                item(key = "today") {
-                    Section(stringResource(R.string.browse_home_today), subtitle = todayLabel, onSeeAll = onSchedule) {
-                        val releaseFmt = stringResource(R.string.browse_release_at, "%1\$s")
-                        PosterRow(feed.today, feed.loading, { onAnimeClick(it, "home-today") }, origin = "home-today", caption = { a ->
-                            a.nextAirTime.takeIf { it.isNotBlank() }?.let { releaseFmt.format(airTime(it)) }
-                        })
-                    }
-                }
-            }
-
             if (feed.forYou.isNotEmpty()) {
                 item(key = "forYou") {
                     Section(
@@ -372,12 +357,19 @@ private fun HomeScreen(
 
             if (feed.loading || feed.thisSeason.isNotEmpty()) {
                 item(key = "season") {
-                    Section(stringResource(R.string.browse_home_airing), subtitle = stringResource(R.string.browse_home_airing_subtitle)) {
-                        val seasonRes = LocalContext.current.resources
-                        val viewsFmt = stringResource(R.string.browse_views, "%1\$s")
+                    Section(
+                        stringResource(R.string.browse_home_airing),
+                        subtitle = stringResource(R.string.browse_home_airing_subtitle),
+                        onSeeAll = onSchedule,
+                    ) {
                         PosterRow(
                             feed.thisSeason, feed.loading, { onAnimeClick(it, "home-season") },
-                            origin = "home-season", caption = { viewsFmt.format(compactNumber(seasonRes, it.views)) },
+                            origin = "home-season", caption = { a ->
+                                a.genres.take(2).joinToString(" · ")
+                                    .ifBlank { ratingLabel(a.rating) }
+                                    .ifBlank { a.displayYear }
+                                    .ifBlank { null }
+                            },
                         )
                     }
                 }
@@ -579,14 +571,18 @@ fun HomeTopBar(solid: Boolean, syncing: Boolean, onSearch: () -> Unit, onSetting
     }
 }
 
+/** "★ 7.5" when the title has a rating, blank otherwise. */
+private fun ratingLabel(rating: Double): String =
+    if (rating > 0.0) "★ " + String.format(java.util.Locale.US, "%.1f", rating) else ""
+
 @Composable
 fun Wordmark(onDark: Boolean = false) {
     val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, letterSpacing = (-0.03).em)
     Row(verticalAlignment = Alignment.CenterVertically) {
         // Nama aplikasi. Dulu dua potong "lembut"+"stream" (warna aksen + warna teks); sekarang satu kata
         // dengan potongan pertama beraksen supaya gaya dua-warna itu tetap terasa.
-        Text("Ka", style = style, color = MaterialTheme.colorScheme.primary)
-        Text("hoon", style = style, color = if (onDark) Color.White else MaterialTheme.colorScheme.onSurface)
+        Text("Ma", style = style, color = MaterialTheme.colorScheme.primary)
+        Text("ple", style = style, color = if (onDark) Color.White else MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -649,7 +645,7 @@ private fun WideCardRow(items: List<Anime>, onClick: (Anime) -> Unit) {
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.padding(top = 8.dp, end = 4.dp)) {
-                        val meta = listOf(typeLabel(res, anime.type), anime.year)
+                        val meta = listOf(typeLabel(res, anime.type), anime.year, ratingLabel(anime.rating))
                             .filter { it.isNotBlank() }
                             .joinToString(" · ")
                         if (meta.isNotBlank()) {
@@ -772,6 +768,7 @@ private fun HeroSlide(
                 val kind = listOf(
                     anime.type.takeIf { it.isNotBlank() }?.let { typeLabel(res, it) }.orEmpty(),
                     anime.displayYear,
+                    ratingLabel(anime.rating),
                 ).filter { it.isNotBlank() }.joinToString(" · ")
                 if (kind.isNotBlank()) {
                     Pill(kind, container = Color.White.copy(alpha = 0.18f), content = Color.White)
@@ -786,16 +783,19 @@ private fun HeroSlide(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                anime.genres.take(3).joinToString(" · ").ifBlank {
-                    stringResource(R.string.browse_views, compactNumber(res, anime.views))
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.86f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val heroDetail = anime.genres.take(3).joinToString(" · ")
+                .ifBlank { anime.duration }
+                .ifBlank { anime.synopsis }
+            if (heroDetail.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    heroDetail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.86f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -902,24 +902,15 @@ private fun RankedRow(items: List<Anime>, onClick: (Anime) -> Unit, origin: Stri
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val meta = listOf(
+                    val meta = listOfNotNull(
                         typeLabel(res, anime.type).takeIf { it.isNotBlank() },
                         anime.displayYear.takeIf { it.isNotBlank() },
+                        ratingLabel(anime.rating).takeIf { it.isNotBlank() },
                         if (anime.isOngoing) stringResource(R.string.common_status_airing) else null,
-                    ).filterNotNull().joinToString(" · ")
+                    ).joinToString(" · ")
                     if (meta.isNotBlank()) {
                         Text(
                             meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    if (anime.views > 0) {
-                        Text(
-                            stringResource(R.string.browse_views, compactNumber(res, anime.views)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

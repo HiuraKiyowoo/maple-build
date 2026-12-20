@@ -360,8 +360,8 @@ private fun RecapCard(stats: WatchStats, monthYear: String) {
     ) {
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = RecapPrimary)) { append("Ka") }
-                withStyle(SpanStyle(color = RecapText)) { append("hoon") }
+                withStyle(SpanStyle(color = RecapPrimary)) { append("Ma") }
+                withStyle(SpanStyle(color = RecapText)) { append("ple") }
             },
             fontFamily = PlusJakarta,
             fontWeight = FontWeight.ExtraBold,

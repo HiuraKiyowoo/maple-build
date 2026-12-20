@@ -39,7 +39,13 @@ class Lk21Client(private val http: OkHttpClient) {
         val key = base + p
         cached(key)?.let { return it }
         val html = fetch(base + p).body
-        return parseCards(html, base, if (series) TYPE_SERIES else TYPE_MOVIE).also { remember(key, it) }
+        val parsed = parseCards(html, base, if (series) TYPE_SERIES else TYPE_MOVIE)
+        val cardType = if (series) TYPE_SERIES else TYPE_MOVIE
+        // The ongoing-series listing is the closest thing we have to a live status flag on cards.
+        val items = if (series && path.contains("ongoing", ignoreCase = true)) {
+            parsed.map { it.copy(status = "Ongoing", type = cardType) }
+        } else parsed
+        return items.also { remember(key, it) }
     }
 
     suspend fun search(query: String, page: Int = 0): List<Anime> {
@@ -62,6 +68,7 @@ class Lk21Client(private val http: OkHttpClient) {
                 favorites = m.str("rating")?.toDoubleOrNull()?.times(10)?.toLong() ?: 0,
                 airedStart = m.str("year").orEmpty(),
                 alternativeTitles = m.str("quality").orEmpty(),
+                rating = m.str("rating")?.toDoubleOrNull() ?: 0.0,
             )
         }
     }
@@ -178,7 +185,7 @@ class Lk21Client(private val http: OkHttpClient) {
         val release = labelled(html, "Release")
         val status = INFO_TAGS(html).firstOrNull { it == "Complete" || it == "Ongoing" }.orEmpty()
         val duration = Regex("""itemprop="duration" content="([^"]+)"""").find(html)?.groupValues?.get(1)
-            ?.removePrefix("PT")?.lowercase()?.replace("h", "j ")?.replace("m", "m")?.trim().orEmpty()
+            ?.let(::isoRuntime).orEmpty()
         val cast = labelled(html, "Bintang Film").split(',').map { it.trim() }.filter { it.isNotEmpty() }
         return Anime(
             id = id,
@@ -190,6 +197,7 @@ class Lk21Client(private val http: OkHttpClient) {
             year = year,
             status = status,
             favorites = votes?.toLongOrNull() ?: 0,
+            rating = rating?.toDoubleOrNull() ?: 0.0,
             airedStart = release,
             genres = genres,
             alternativeTitles = rating?.let { "★ $it" }.orEmpty(),
@@ -275,22 +283,42 @@ class Lk21Client(private val http: OkHttpClient) {
             val year = Regex("""<span class="year"[^>]*>(\d{4})</span>""").find(art)?.groupValues?.get(1).orEmpty()
             val votes = Regex("""itemprop="ratingCount" content="(\d+)"""").find(art)?.groupValues?.get(1)
             val quality = Regex("""<span class="label[^"]*">([^<]+)</span>""").find(art)?.groupValues?.get(1)?.let(::clean)
-            val duration = Regex("""<span class="duration"[^>]*>([^<]+)</span>""").find(art)?.groupValues?.get(1)?.let(::clean)
+            val durationTag = Regex("""<span class="duration"([^>]*)>([^<]*)</span>""").find(art)
+            val durationText = durationTag?.groupValues?.get(2)?.let(::clean).orEmpty()
+            val durationIso = durationTag?.groupValues?.get(1)
+                ?.let { Regex("""content="([^"]+)"""").find(it)?.groupValues?.get(1) }
+            val runtime = durationIso?.let(::isoRuntime).orEmpty()
+                .ifBlank { durationText.takeIf { Regex("""^\d{1,2}:\d{2}$""").matches(it) }.orEmpty() }
+            // Series cards use the duration slot for the season label ("S.4"); movies carry the runtime.
+            val season = durationText.takeIf { Regex("""^S\.?\d+$""", RegexOption.IGNORE_CASE).matches(it) }
+                ?.replace(".", "")?.uppercase()
             val episodes = Regex("""<span class="episode[^"]*">EPS<strong>(\d+)</strong></span>""").find(art)?.groupValues?.get(1)
+            val genres = Regex("""<meta itemprop="genre" content="([^"]*)"""")
+                .find(art)?.groupValues?.get(1)?.split(',')
+                ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            val rating = Regex("""itemprop="ratingValue">\s*([\d.]+)""").find(art)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
             val poster = Regex("""<img[^>]+data-src="([^"]+)"""").find(art)?.groupValues?.get(1)
                 ?: Regex("""<img[^>]+src="([^"]+)"""").find(art)?.groupValues?.get(1)
                 ?: Regex("""<source type="image/jpeg" srcset="([^ "]+)"""").find(art)?.groupValues?.get(1)
+            val isSeries = type == TYPE_SERIES
             Anime(
-                id = "${if (type == TYPE_SERIES) TYPE_SERIES else TYPE_MOVIE}:$slug",
+                id = "${if (isSeries) TYPE_SERIES else TYPE_MOVIE}:$slug",
                 title = title,
                 poster = poster.orEmpty(),
                 cover = poster.orEmpty(),
-                type = if (type == TYPE_SERIES) "Series" else "Movie",
+                type = if (isSeries) "Series" else "Movie",
                 year = year,
+                genres = genres,
                 favorites = votes?.toLongOrNull() ?: 0,
+                rating = rating,
                 airedStart = year,
-                alternativeTitles = listOfNotNull(quality, duration?.let { if (episodes != null) "$it · $episodes EP" else it })
-                    .joinToString(" · "),
+                duration = if (isSeries) "" else runtime,
+                alternativeTitles = listOfNotNull(
+                    quality,
+                    season,
+                    episodes?.let { "$it EP" },
+                    if (isSeries) null else runtime.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
             )
         }.toList()
 
@@ -395,6 +423,19 @@ class Lk21Client(private val http: OkHttpClient) {
         }
 
         // ---------------------------------------------------------- html helpers
+
+        private val ISO_RUNTIME = Regex("""^PT(?:(\d+)H)?(?:(\d+)M)?""", RegexOption.IGNORE_CASE)
+
+        /** "PT2H7M" -> "2j 7m"; anything unparseable stays blank. */
+        fun isoRuntime(raw: String): String {
+            val m = ISO_RUNTIME.find(raw.trim()) ?: return ""
+            val h = m.groupValues[1].toIntOrNull() ?: 0
+            val min = m.groupValues[2].toIntOrNull() ?: 0
+            return listOfNotNull(
+                h.takeIf { it > 0 }?.let { "${it}j" },
+                min.takeIf { it > 0 }?.let { "${it}m" },
+            ).joinToString(" ")
+        }
 
         fun clean(text: String): String {
             val noTags = Regex("<[^>]+>").replace(text, " ")

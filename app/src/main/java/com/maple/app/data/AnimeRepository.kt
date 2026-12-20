@@ -62,6 +62,8 @@ class AnimeRepository(
         status = new.status.ifBlank { old.status },
         year = new.year.ifBlank { old.year },
         airedStart = new.airedStart.ifBlank { old.airedStart },
+        rating = if (new.rating > 0.0) new.rating else old.rating,
+        duration = new.duration.ifBlank { old.duration },
     )
 
     /** One page of the catalogue. LK21 has no alphabet sort, so [SortOrder.TITLE] falls back to popularity. */
@@ -108,7 +110,14 @@ class AnimeRepository(
         val releases = (movies + series)
             .distinctBy { it.id }
             .take(limit)
-            .map { LatestRelease(it, it.alternativeTitles.substringAfter("·", "").trim(), "") }
+            .map { anime ->
+                val label = when {
+                    anime.type.equals("Series", ignoreCase = true) -> anime.alternativeTitles
+                    anime.duration.isNotBlank() -> anime.duration
+                    else -> anime.alternativeTitles
+                }
+                LatestRelease(anime, label.trim(), "")
+            }
         remember(releases.map { it.anime })
         val merged = releases.map { r -> r.copy(anime = animeCache[r.anime.id] ?: r.anime) }
         if (mature()) merged else merged.filterNot { it.anime.hasMatureGenre() }

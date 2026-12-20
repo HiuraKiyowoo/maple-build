@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="browse_home_continue">继续观看</string>
-    <string name="browse_home_latest">最新剧集</string>
+    <string name="browse_home_latest">最新上线</string>
     <string name="browse_home_today">今日播出</string>
     <string name="browse_release_at">%1$s 播出</string>
-    <string name="browse_home_airing">正在播出</string>
-    <string name="browse_home_airing_subtitle">本季连载剧集</string>
+    <string name="browse_home_airing">连载剧集</string>
+    <string name="browse_home_airing_subtitle">仍在更新的剧集</string>
     <string name="browse_views">%1$s 次观看</string>
-    <string name="browse_home_popular_subtitle">观看最多</string>
+    <string name="browse_home_popular_subtitle">最受欢迎的作品</string>
     <string name="browse_home_genres">浏览类型</string>
     <string name="browse_update_banner">有新版本 %1$s — 点按查看更新内容</string>
     <string name="browse_update_dismiss_cd">关闭更新横幅</string>
@@ -21,7 +21,7 @@
     <string name="browse_update_install_hint">安卓会请你确认安装。你的数据和记录会保留。</string>
     <string name="browse_search">搜索</string>
     <string name="browse_settings">设置</string>
-    <string name="browse_hero_rank">本季第 %1$d 名</string>
+    <string name="browse_hero_rank">精选 #%1$d</string>
     <string name="browse_watch">观看</string>
     <string name="browse_remove_from_library">从收藏移除</string>
     <string name="browse_add_to_library">加入收藏</string>
@@ -56,8 +56,8 @@
     <string name="browse_schedule_new_season">本季新番</string>
     <string name="browse_schedule_continuing">续播</string>
     <string name="browse_schedule_section">%1$s（%2$d）</string>
-    <string name="browse_home_hot">热门精选</string>
-    <string name="browse_home_hot_subtitle">大家都在看的内容</string>
+    <string name="browse_home_hot">今日热门</string>
+    <string name="browse_home_hot_subtitle">大家都在看的电影</string>
     <string name="browse_home_for_you">为你推荐</string>
     <string name="browse_home_for_you_subtitle">根据你的收藏与观看记录</string>
 </resources>

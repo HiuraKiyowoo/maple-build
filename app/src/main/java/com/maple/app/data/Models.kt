@@ -15,6 +15,8 @@ data class Anime(
     val status: String = "",
     val views: Long = 0,
     val favorites: Long = 0,
+    /** Rating out of 10 from the source page, 0 when unknown. */
+    val rating: Double = 0.0,
     val studio: String = "",
     val airedStart: String = "",
     val genres: List<String> = emptyList(),

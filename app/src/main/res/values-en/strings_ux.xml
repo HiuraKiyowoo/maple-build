@@ -26,7 +26,7 @@
     <string name="ux_source_recommended">Recommended</string>
     <string name="ux_source_alternative">Alternative</string>
     <string name="ux_schedule_mine">My Collection</string>
-    <string name="ux_collection_updates">Updates from your collection</string>
+    <string name="ux_collection_updates">Collection Updates</string>
     <string name="ux_since_last">Since your last visit</string>
     <string name="ux_updates_summary">%1$d new releases from your collection</string>
     <string name="ux_search_all">Search movies and series</string>
