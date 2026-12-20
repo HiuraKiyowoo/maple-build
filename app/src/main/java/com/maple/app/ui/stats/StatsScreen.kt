@@ -335,12 +335,12 @@ private fun BarChart(title: String, labels: List<String>, minutes: List<Int>) {
     }
 }
 
-private val RecapBg = Color(0xFF0B0A0F)
-private val RecapBgEnd = Color(0xFF1A1721)
-private val RecapPrimary = Color(0xFFD4BBFF)
-private val RecapPink = Color(0xFFFFB0C9)
-private val RecapText = Color(0xFFE8E0EE)
-private val RecapMuted = Color(0xFFA39DAE)
+private val RecapBg = Color(0xFF0F0B06)
+private val RecapBgEnd = Color(0xFF241A0C)
+private val RecapPrimary = Color(0xFFF0BE6D)
+private val RecapGlow = Color(0xFFFF9A3D)
+private val RecapText = Color(0xFFECE1D4)
+private val RecapMuted = Color(0xFFB5A896)
 
 /** Shareable 4:5 card in the banner style; fixed palette so it looks the same in light mode. */
 @Composable
@@ -353,7 +353,7 @@ private fun RecapCard(stats: WatchStats, monthYear: String) {
             .background(Brush.verticalGradient(listOf(RecapBg, RecapBgEnd)))
             .drawWithContent {
                 drawCircle(Brush.radialGradient(listOf(RecapPrimary.copy(alpha = 0.20f), Color.Transparent), Offset(size.width * 0.8f, size.height * 0.25f), size.width * 0.6f), size.width * 0.6f, Offset(size.width * 0.8f, size.height * 0.25f))
-                drawCircle(Brush.radialGradient(listOf(RecapPink.copy(alpha = 0.13f), Color.Transparent), Offset(size.width * 0.15f, size.height * 0.9f), size.width * 0.5f), size.width * 0.5f, Offset(size.width * 0.15f, size.height * 0.9f))
+                drawCircle(Brush.radialGradient(listOf(RecapGlow.copy(alpha = 0.13f), Color.Transparent), Offset(size.width * 0.15f, size.height * 0.9f), size.width * 0.5f), size.width * 0.5f, Offset(size.width * 0.15f, size.height * 0.9f))
                 drawContent()
             }
             .padding(24.dp),

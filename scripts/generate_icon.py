@@ -2,9 +2,9 @@
 """Generate every Maple launcher asset from one geometry definition.
 
 Outputs:
-  res/drawable/ic_launcher_foreground.xml   (adaptive foreground, lavender maple leaf)
+  res/drawable/ic_launcher_foreground.xml   (adaptive foreground, amber maple leaf)
   res/drawable/ic_launcher_monochrome.xml   (themed-icon layer, white)
-  res/drawable/ic_launcher_background.xml   (flat ink field)
+  res/drawable/ic_launcher_background.xml   (flat warm ink field)
   res/mipmap-*/ic_launcher.png              (legacy square, 48..192 px)
   res/mipmap-*/ic_launcher_round.png        (legacy round)
 """
@@ -14,8 +14,8 @@ import sys
 
 RES = sys.argv[1] if len(sys.argv) > 1 else "app/src/main/res"
 
-INK = (15, 13, 21)      # #0F0D15
-LAV = (212, 187, 255)   # #D4BBFF
+INK = (15, 11, 6)       # #0F0B06
+AMBER = (240, 190, 109) # #F0BE6D
 SS = 4
 
 # Five-lobed maple leaf, symmetric about x = 54, drawn clockwise from the top tip.
@@ -103,7 +103,7 @@ def render(size, round_icon=False, scale=1.0):
     k = s / 108
     cx = cy = 54.0
     pts = [((x - cx) * scale + cx, (y - cy) * scale + cy) for x, y in polygon()]
-    d.polygon([(x * k, y * k) for x, y in pts], fill=LAV + (255,))
+    d.polygon([(x * k, y * k) for x, y in pts], fill=AMBER + (255,))
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -124,7 +124,7 @@ VECTOR = """<?xml version="1.0" encoding="utf-8"?>
 BACKGROUND = """<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#0F0D15" />
+    <solid android:color="#0F0B06" />
 </shape>
 """
 
@@ -142,7 +142,7 @@ def main():
     drawable = os.path.join(RES, "drawable")
     os.makedirs(drawable, exist_ok=True)
     with open(os.path.join(drawable, "ic_launcher_foreground.xml"), "w") as f:
-        f.write(VECTOR.format(color="#D4BBFF", path=path))
+        f.write(VECTOR.format(color="#F0BE6D", path=path))
     with open(os.path.join(drawable, "ic_launcher_monochrome.xml"), "w") as f:
         f.write(VECTOR.format(color="#FFFFFF", path=path))
     with open(os.path.join(drawable, "ic_launcher_background.xml"), "w") as f:

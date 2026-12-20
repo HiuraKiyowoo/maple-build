@@ -234,8 +234,8 @@ fun PosterCard(
         (if (width != null) modifier.width(width) else modifier)
             .pressScale(interaction)
             .clip(ListCardShape)
-            // Tonal filled card; the active/selected title gets the primary container instead.
-            .background(if (marked) colors.primaryContainer else colors.surfaceContainerLow)
+            // Full-bleed list card: no container slab behind the poster; the artwork is the card.
+            // The active/selected title is outlined and dimmed instead.
             .combinedClickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -246,8 +246,7 @@ fun PosterCard(
             .semantics(mergeDescendants = true) {
                 contentDescription = posterDescription(res, anime.title, caption, badge, isNew, anime.isOngoing, selected, rating)
                 if (onLongClick != null) customActions = listOf(CustomAccessibilityAction(longClickLabel) { onLongClick(); true })
-            }
-            .padding(8.dp),
+            },
     ) {
         val poster = rememberSharedKey(sharedOrigin?.let { sharedPosterKey(anime.id, it) })
         Box(
@@ -321,7 +320,7 @@ fun PosterCard(
         Text(
             anime.title,
             style = MaterialTheme.typography.titleSmall,
-            color = if (marked) colors.onPrimaryContainer else colors.onSurface,
+            color = if (marked) colors.primary else colors.onSurface,
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -341,8 +340,8 @@ fun PosterCard(
     }
 }
 
-/** Near-black used for scrims and pills drawn on top of artwork (theme-independent by design). */
-val ImageScrim = Color(0xFF0B0A0F)
+/** Warm near-black used for scrims and pills drawn on top of artwork (theme-independent by design). */
+val ImageScrim = Color(0xFF0F0B06)
 
 /**
  * Corner radius for poster cards in anime lists. Deliberately smaller than Material's medium (16dp):
@@ -394,13 +393,8 @@ fun TagChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, s
 
 @Composable
 fun PosterSkeleton(modifier: Modifier = Modifier, width: Dp? = null) {
-    Column(
-        (if (width != null) modifier.width(width) else modifier)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(8.dp),
-    ) {
-        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), MaterialTheme.shapes.small)
+    Column(if (width != null) modifier.width(width) else modifier) {
+        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), ListCardShape)
         Spacer(Modifier.height(8.dp))
         SkeletonBox(Modifier.fillMaxWidth(0.85f).height(12.dp), RoundedCornerShape(50))
         Spacer(Modifier.height(8.dp))

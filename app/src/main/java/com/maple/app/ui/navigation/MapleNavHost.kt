@@ -165,7 +165,7 @@ private enum class Tab(val route: String, @StringRes val label: Int, val icon: I
 /** Detail and player sit on top of the tabs; moving to or from them is a fade under a shared element. */
 private fun NavBackStackEntry.isOverlay() = destination.route == Routes.DETAIL || destination.route == Routes.PLAYER
 
-private val NavInactive = Color(0xFF8A8494)
+private val NavInactive = Color(0xFF9B8F80)
 
 private val FadeThroughIn = fadeIn(tween(Motion.Medium, 90, Motion.EmphasizedDecelerate)) +
     scaleIn(tween(Motion.Medium, 90, Motion.EmphasizedDecelerate), initialScale = 0.94f)

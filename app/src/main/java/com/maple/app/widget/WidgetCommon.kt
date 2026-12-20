@@ -72,8 +72,8 @@ internal class WidgetStateDefinition(private val widgetName: String) : GlanceSta
 private val AppColors = ColorProviders(LightScheme, DarkScheme)
 
 /**
- * GlanceTheme using the app's own blue Material 3 palette on EVERY Android version. Widgets must look
- * like the app (navy/blue tonal), not follow the launcher wallpaper — dynamic Material You color made
+ * GlanceTheme using the app's own amber Material 3 palette on EVERY Android version. Widgets must look
+ * like the app (warm amber/espresso tonal), not follow the launcher wallpaper — dynamic Material You color made
  * widgets "change" appearance on Android 12+ (e.g. Android 16) and clash with the app design.
  */
 @Composable

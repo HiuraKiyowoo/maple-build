@@ -15,7 +15,7 @@ class VisualFixesTest {
     }
 
     @Test fun washOnlyOnDarkBackgrounds() {
-        assertEquals(0.55f, washAlpha(0.004), 0f) // #0B0A0F
+        assertEquals(0.55f, washAlpha(0.004), 0f) // #0F0B06
         assertEquals(0f, washAlpha(0.93), 0f) // #FDF7FF
     }
 

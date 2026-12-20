@@ -13,7 +13,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # App palette (ui/theme/Theme.kt, dark scheme).
-BG='#0B0A0F'; SURFACE='#16141C'; OUTLINE='#2A2633'; PRIMARY='#D4BBFF'; PINK='#FFB0C9'; TEXT='#E8E0EE'; MUTED='#A39DAE'
+BG='#0F0B06'; SURFACE='#1B150D'; OUTLINE='#4A3E2E'; PRIMARY='#F0BE6D'; GLOW='#FF9A3D'; TEXT='#ECE1D4'; MUTED='#B5A896'
 
 # frame <in> <out> <width>: screenshot with rounded corners inside a thin dark bezel, plus a soft shadow.
 frame() {
@@ -43,7 +43,7 @@ done
 W=1760; H=880
 magick -size "${W}x${H}" gradient:"$BG"-'#1A1721' \
   \( -size "${W}x${H}" xc:none -fill "${PRIMARY}33" -draw "circle 1240,380 1240,40" -blur 0x140 \) -compose over -composite \
-  \( -size "${W}x${H}" xc:none -fill "${PINK}22" -draw "circle 1560,760 1560,520" -blur 0x120 \) -compose over -composite \
+  \( -size "${W}x${H}" xc:none -fill "${GLOW}22" -draw "circle 1560,760 1560,520" -blur 0x120 \) -compose over -composite \
   "$TMP/bg.png"
 
 frame "$SRC/qa4a-detail.png" "$TMP/p-left.png" 300

@@ -7,10 +7,10 @@
 **Nonton film dan serial dalam satu aplikasi Android yang rapi, cepat, dan tanpa iklan.**
 
 <p>
-  <a href="https://github.com/HiuraKiyowoo/maple-build/releases/latest"><img src="https://img.shields.io/github/v/release/HiuraKiyowoo/maple-build?style=for-the-badge&label=Download&labelColor=0B0A0F&color=D4BBFF&logo=android&logoColor=D4BBFF" alt="Download rilis terbaru"></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-0B0A0F?style=for-the-badge&labelColor=0B0A0F&color=1F1C27&logo=android&logoColor=FFB0C9" alt="Android 7.0 ke atas">
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-1F1C27?style=for-the-badge&labelColor=0B0A0F" alt="Lisensi GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/Bahasa-ID%20%C2%B7%20MS%20%C2%B7%20EN%20%C2%B7%20ZH-0B0A0F?style=for-the-badge&labelColor=0B0A0F&color=1F1C27" alt="Bahasa Indonesia, Melayu, Inggris, Mandarin">
+  <a href="https://github.com/HiuraKiyowoo/maple-build/releases/latest"><img src="https://img.shields.io/github/v/release/HiuraKiyowoo/maple-build?style=for-the-badge&label=Download&labelColor=0F0B06&color=F0BE6D&logo=android&logoColor=F0BE6D" alt="Download rilis terbaru"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-0F0B06?style=for-the-badge&labelColor=0F0B06&color=241A0C&logo=android&logoColor=FF9A3D" alt="Android 7.0 ke atas">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-241A0C?style=for-the-badge&labelColor=0F0B06" alt="Lisensi GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Bahasa-ID%20%C2%B7%20MS%20%C2%B7%20EN%20%C2%B7%20ZH-0F0B06?style=for-the-badge&labelColor=0F0B06&color=241A0C" alt="Bahasa Indonesia, Melayu, Inggris, Mandarin">
 </p>
 
 [**Download APK**](https://github.com/HiuraKiyowoo/maple-build/releases/latest) &nbsp;·&nbsp; [**Laporkan Bug**](https://github.com/HiuraKiyowoo/maple-build/issues)

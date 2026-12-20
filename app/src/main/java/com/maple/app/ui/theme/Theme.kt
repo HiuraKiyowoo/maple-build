@@ -27,31 +27,34 @@ import com.maple.app.data.local.ThemeMode
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 
-/** Seed for the app's default Material 3 palette: a vivid, friendly blue. */
-internal val BlueSeed = Color(0xFF2F6BFF)
+/** Seed for the app's default Material 3 palette: a golden amber. */
+internal val AmberSeed = Color(0xFFFFB300)
+
+/** Tertiary seed kept in the same warm family (orange) instead of Material's default green rotation. */
+private val AmberOrangeSeed = Color(0xFFE07A1F)
 
 /**
- * Generated Material 3 blue schemes (TonalSpot). Static so the Glance widgets can reuse them through
- * [androidx.glance.material3.ColorProviders]. The dark scheme gets deep navy tonal surfaces for the
- * expressive look; the light scheme stays a clean blue-tinted paper.
+ * Generated Material 3 amber schemes (TonalSpot). Static so the Glance widgets can reuse them through
+ * [androidx.glance.material3.ColorProviders]. The dark scheme gets deep warm espresso tonal surfaces
+ * for the expressive look; the light scheme stays a clean warm paper.
  */
-internal val DarkScheme = dynamicColorScheme(seedColor = BlueSeed, isDark = true, style = PaletteStyle.TonalSpot).toNavy()
-internal val LightScheme = dynamicColorScheme(seedColor = BlueSeed, isDark = false, style = PaletteStyle.TonalSpot)
+internal val DarkScheme = dynamicColorScheme(seedColor = AmberSeed, isDark = true, tertiary = AmberOrangeSeed, style = PaletteStyle.TonalSpot).toWarm()
+internal val LightScheme = dynamicColorScheme(seedColor = AmberSeed, isDark = false, tertiary = AmberOrangeSeed, style = PaletteStyle.TonalSpot)
 
-/** Deep navy tonal surfaces (Material 3 Expressive depth cue) layered under the generated blue roles. */
-private fun ColorScheme.toNavy() = copy(
-    background = Color(0xFF0A1120),
-    surface = Color(0xFF0A1120),
-    surfaceDim = Color(0xFF070D1A),
-    surfaceBright = Color(0xFF2A3A5C),
-    surfaceContainerLowest = Color(0xFF050A14),
-    surfaceContainerLow = Color(0xFF0E1626),
-    surfaceContainer = Color(0xFF121C30),
-    surfaceContainerHigh = Color(0xFF18243C),
-    surfaceContainerHighest = Color(0xFF1F2D4A),
-    surfaceVariant = Color(0xFF1E2A44),
-    onSurfaceVariant = Color(0xFFB6C2DC),
-    outlineVariant = Color(0xFF2A3A5C),
+/** Deep warm espresso tonal surfaces (Material 3 Expressive depth cue) layered under the generated amber roles. */
+private fun ColorScheme.toWarm() = copy(
+    background = Color(0xFF0F0B06),
+    surface = Color(0xFF0F0B06),
+    surfaceDim = Color(0xFF0A0704),
+    surfaceBright = Color(0xFF3A3025),
+    surfaceContainerLowest = Color(0xFF090603),
+    surfaceContainerLow = Color(0xFF17110A),
+    surfaceContainer = Color(0xFF1B150D),
+    surfaceContainerHigh = Color(0xFF241D14),
+    surfaceContainerHighest = Color(0xFF2E261B),
+    surfaceVariant = Color(0xFF2C2419),
+    onSurfaceVariant = Color(0xFFD8C7B2),
+    outlineVariant = Color(0xFF4A3E2E),
 )
 
 private fun ColorScheme.toAmoled() = copy(
@@ -59,10 +62,10 @@ private fun ColorScheme.toAmoled() = copy(
     surface = Color.Black,
     surfaceDim = Color.Black,
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF060B16),
-    surfaceContainer = Color(0xFF0B1220),
-    surfaceContainerHigh = Color(0xFF121C30),
-    surfaceContainerHighest = Color(0xFF1A2740),
+    surfaceContainerLow = Color(0xFF0A0704),
+    surfaceContainer = Color(0xFF120D07),
+    surfaceContainerHigh = Color(0xFF1A140C),
+    surfaceContainerHighest = Color(0xFF231B11),
 )
 
 val PlusJakarta = FontFamily(
