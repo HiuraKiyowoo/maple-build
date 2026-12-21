@@ -116,6 +116,14 @@ class MirrorClientTest {
     }
 
     @Test
+    fun `hls mime is normalised for media3`() {
+        assertEquals("application/x-mpegURL", MirrorClient.hlsMime("application/vnd.apple.mpegurl"))
+        assertEquals("application/x-mpegURL", MirrorClient.hlsMime("application/x-mpegURL"))
+        assertNull(MirrorClient.hlsMime("video/mp4"))
+        assertNull(MirrorClient.hlsMime(null))
+    }
+
+    @Test
     fun `pow solution satisfies the difficulty`() = runBlocking {
         val solution = MirrorPow.solve("maple", 8)
         assertNotNull(solution)

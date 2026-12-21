@@ -103,7 +103,7 @@ class MirrorClient(private val http: OkHttpClient) {
                 url = url,
                 quality = label,
                 server = "Byse",
-                mime = m.str("mime_type")?.takeIf { it.contains("mpegurl", true) },
+                mime = hlsMime(m.str("mime_type")),
             )
         }.distinctBy { it.url }
     }
@@ -263,6 +263,13 @@ class MirrorClient(private val http: OkHttpClient) {
 
         internal fun isAdultCategory(label: String): Boolean =
             label.trim().lowercase() in ADULT_CATEGORIES
+
+        /**
+         * Media3 only recognises "application/x-mpegURL". Byse sends "application/vnd.apple.mpegurl", which
+         * would make the player treat HLS as a progressive file and fail to parse it.
+         */
+        internal fun hlsMime(raw: String?): String? =
+            raw?.takeIf { it.contains("mpegurl", true) }?.let { "application/x-mpegURL" }
 
         /** JSON numbers arrive from Moshi as Double ("16.0"), so plain toIntOrNull would lose them. */
         internal fun intOf(value: Any?): Int? = when (value) {
