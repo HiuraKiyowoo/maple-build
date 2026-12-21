@@ -1,0 +1,115 @@
+package com.maple.app
+
+import com.maple.app.data.remote.MirrorClient
+import com.maple.app.data.remote.MirrorPow
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+class MirrorClientTest {
+
+    private val mirror = MirrorClient(OkHttpClient())
+
+    private val card = """
+        <article class="item" itemscope itemtype="https://schema.org/Movie">
+          <a href="https://tompkinsworkforceny.org/sewu-dino-3/" itemprop="url" rel="bookmark">
+            <img width="152" height="228" src="https://tompkinsworkforceny.org/wp-content/uploads/sewu.webp" itemprop="image" />
+          </a>
+          <h2 class="entry-title" itemprop="headline">
+            <a href="https://tompkinsworkforceny.org/sewu-dino-3/" itemprop="url" rel="bookmark">Sewu Dino</a>
+          </h2>
+          <div class="gmr-movie-on"><a href="https://tompkinsworkforceny.org/horror/" rel="category tag">Horror</a>, <a href="https://tompkinsworkforceny.org/mystery/" rel="category tag">Mystery</a></div>
+        </article>
+    """.trimIndent()
+
+    @Test
+    fun `cards map to mirror anime`() {
+        val items = mirror.parseCards(card)
+        assertEquals(1, items.size)
+        val anime = items.first()
+        assertEquals("mirror:sewu-dino-3", anime.id)
+        assertEquals("Sewu Dino", anime.title)
+        assertEquals("https://tompkinsworkforceny.org/wp-content/uploads/sewu.webp", anime.poster)
+        assertEquals(listOf("Horror", "Mystery"), anime.genres)
+        assertTrue(MirrorClient.isMirrorId(anime.id))
+    }
+
+    @Test
+    fun `detail reads title poster year and genres`() {
+        val html = """
+            <h1 class="entry-title" itemprop="name">Sewu Dino</h1>
+            <meta property="og:title" content="Nonton Sewu Dino Sub Indo - LK21 Layarkaca21" />
+            <meta property="og:image" content="https://tompkinsworkforceny.org/wp-content/uploads/sewu-full.webp" />
+            <div class="gmr-moviedata"><strong>Genre: </strong><a href="https://tompkinsworkforceny.org/horror/" rel="category tag">Horror</a>, <a href="https://tompkinsworkforceny.org/mystery/" rel="category tag">Mystery</a></div>
+            <div class="gmr-moviedata"><strong>Tahun: </strong><a href="https://tompkinsworkforceny.org/year/2023/" rel="tag">2023</a></div>
+        """.trimIndent()
+        val anime = mirror.parseDetail(html, "sewu-dino-3")
+        assertEquals("mirror:sewu-dino-3", anime.id)
+        assertEquals("Sewu Dino", anime.title)
+        assertEquals("https://tompkinsworkforceny.org/wp-content/uploads/sewu-full.webp", anime.poster)
+        assertEquals("2023", anime.year)
+        assertEquals(listOf("Horror", "Mystery"), anime.genres)
+    }
+
+    @Test
+    fun `adult categories are recognised`() {
+        assertTrue(MirrorClient.isAdultCategory("xtube"))
+        assertTrue(MirrorClient.isAdultCategory("JAV"))
+        assertTrue(MirrorClient.isAdultCategory("indo"))
+        assertFalse(MirrorClient.isAdultCategory("Horror"))
+        assertFalse(MirrorClient.isAdultCategory("Drama"))
+    }
+
+    @Test
+    fun `base64url decodes both alphabets without padding`() {
+        assertEquals("hello", String(MirrorClient.base64Url("aGVsbG8")))
+        assertEquals("hello", String(MirrorClient.base64Url("aGVsbG8=")))
+        // 0xFB 0xFF -> standard "+/8", url-safe "-_8"
+        assertEquals(listOf(0xFB, 0xFF), MirrorClient.base64Url("-_8").map { it.toInt() and 0xff })
+        assertEquals(listOf(0xFB, 0xFF), MirrorClient.base64Url("+/8").map { it.toInt() and 0xff })
+    }
+
+    private fun url(bytes: ByteArray): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+    /** Builds a playback map whose version-selected key parts decrypt [plain] again. */
+    private fun playback(version: Int, plain: String): Pair<Map<String, Any?>, String> {
+        val parts = (0 until 30).map { i -> url(ByteArray(16) { (i * 7 + it).toByte() }) }
+        val key = MirrorClient.base64Url(parts[version - 1]) + MirrorClient.base64Url(parts[30 - version])
+        val iv = ByteArray(12) { (it + 1).toByte() }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+        val payload = cipher.doFinal(plain.toByteArray())
+        val map = mapOf(
+            "algorithm" to "AES-256-GCM",
+            "version" to version,
+            "key_parts" to parts,
+            "iv" to url(iv),
+            "payload" to url(payload),
+        )
+        return map to plain
+    }
+
+    @Test
+    fun `playback decrypts with the version selected key parts`() {
+        for (version in listOf(1, 5, 30)) {
+            val (map, plain) = playback(version, """{"sources":[{"url":"https://cdn.example/master.m3u8"}]}""")
+            assertEquals(plain, mirror.decryptPlayback(map))
+        }
+    }
+
+    @Test
+    fun `pow solution satisfies the difficulty`() = runBlocking {
+        val solution = MirrorPow.solve("maple", 8)
+        assertNotNull(solution)
+        assertTrue(MirrorPow.leadingZeroBits("maple:$solution") >= 8)
+    }
+}

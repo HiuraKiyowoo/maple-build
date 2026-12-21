@@ -1,6 +1,7 @@
 package com.maple.app.data
 
 import com.maple.app.data.remote.Lk21Client
+import com.maple.app.data.remote.MirrorClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +29,8 @@ data class HomePicks(val hot: List<Anime>, val fresh: List<Anime>)
  */
 class AnimeRepository(
     private val client: Lk21Client,
+    /** Fallback catalogue, consulted only when the main source has no match. */
+    private val mirror: MirrorClient? = null,
     /** Global "Mature content" preference; false hides anime carrying explicit mature genres. */
     private val mature: suspend () -> Boolean = { false },
 ) {
@@ -77,7 +80,7 @@ class AnimeRepository(
     ): Result<List<Anime>> = io {
         val q = keyword.trim()
         val items = when {
-            q.isNotBlank() -> client.search(q, page)
+            q.isNotBlank() -> client.search(q, page).ifEmpty { mirror?.search(q, page).orEmpty() }
             genre != null -> client.listing("/genre/${genreSlug(genre)}", page)
             type.equals("SERIES", ignoreCase = true) -> client.listing("/latest", page, series = true)
             else -> client.listing(
@@ -142,6 +145,12 @@ class AnimeRepository(
     /** Detail plus the franchise list ("S1", "Movie", …) that only the detail response carries. */
     suspend fun detailWithSeasons(id: String): Result<AnimeDetail> = io {
         detailLock.withLock {
+            if (mirror != null && MirrorClient.isMirrorId(id)) {
+                val anime = mirror.detail(id)
+                animeCache.merge(id, anime, ::mergeAnime)
+                episodeCache[id] = mirror.episodes(anime)
+                return@withLock AnimeDetail(animeCache[id] ?: anime, emptyList())
+            }
             val d = client.detail(id)
             animeCache.merge(id, d.anime, ::mergeAnime)
             episodeCache[id] = d.episodes
@@ -155,6 +164,11 @@ class AnimeRepository(
         if (page != 0) return@io emptyList()
         val cached = episodeCache[animeId]
         if (cached != null && !forceRefresh) return@io cached
+        if (mirror != null && MirrorClient.isMirrorId(animeId)) {
+            val anime = mirror.detail(animeId)
+            animeCache.merge(animeId, anime, ::mergeAnime)
+            return@io mirror.episodes(anime).also { episodeCache[animeId] = it }
+        }
         val d = client.detail(animeId)
         animeCache.merge(animeId, d.anime, ::mergeAnime)
         episodeCache[animeId] = d.episodes
@@ -180,7 +194,11 @@ class AnimeRepository(
     }
 
     suspend fun stream(episodeId: String): Result<EpisodeStream> = io {
-        val sources = client.streams(episodeId)
+        val sources = if (mirror != null && MirrorClient.isMirrorId(episodeId)) {
+            mirror.streams(episodeId)
+        } else {
+            client.streams(episodeId)
+        }
         EpisodeStream(episode = episodeCache.values.firstOrNull { list -> list.any { it.id == episodeId } }?.firstOrNull { it.id == episodeId }, sources = sources)
     }
 
