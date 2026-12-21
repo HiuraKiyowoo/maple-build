@@ -129,6 +129,18 @@ class MirrorClientTest {
         assertEquals("bysezoxexe.com", MirrorClient.hostOf("https://bysezoxexe.com/e/abc/sewu-dino"))
     }
 
+    @Test
+    fun `uppercase iframe markup yields the embed url`() {
+        val html = """<IFRAME SRC="https://morencius.com/embed/kbi8u9bnd6bw" FRAMEBORDER=0 WIDTH=640 HEIGHT=360 allowfullscreen></IFRAME>"""
+        assertEquals(listOf("https://morencius.com/embed/kbi8u9bnd6bw"), MirrorClient.iframesOf(html))
+    }
+
+    @Test
+    fun `packed player script unpacks`() {
+        val packed = """eval(function(p,a,c,k,e,d){while(c--)if(k[c])p=p.replace(new RegExp('\\b'+c.toString(a)+'\\b','g'),k[c]);return p}('0 1("2");',3,3,'hello|world|alert'.split('|'),0,{}))"""
+        assertEquals("""hello world("alert");""", MirrorClient.unpackPacked(packed))
+    }
+
     /** Inverse of [MirrorClient.decodeJuicy], so the decoder is checked against a known config. */
     private fun encodeJuicy(config: String, salt: String = "edk"): String {
         val alphabet = "`%-+*$!_^="

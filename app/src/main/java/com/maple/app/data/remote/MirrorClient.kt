@@ -69,7 +69,7 @@ class MirrorClient(private val http: OkHttpClient) {
         val slug = slugOf(id)
         val pageUrl = "${base()}/$slug/"
         val html = cachedPage(slug) ?: get(pageUrl).also { rememberPage(slug, it) }
-        val iframes = IFRAME.findAll(html).map { it.groupValues[1] }.distinct().toList()
+        val iframes = iframesOf(html)
         if (iframes.isEmpty()) throw IOException("no player for $id")
         var failure: IOException? = null
         for (iframe in iframes) {
@@ -93,8 +93,35 @@ class MirrorClient(private val http: OkHttpClient) {
         }
         val embed = get(iframe, referer = referer)
         if (embed.contains(JUICY_MARKER)) return resolveJuicy(embed, host)
+        if (embed.contains(PACKED_MARKER)) resolvePacked(embed, iframe)?.let { return it }
         resolveP2p(iframe)?.let { return it }
         throw IOException("unsupported player: $host")
+    }
+
+    /**
+     * Older VidHide-style embeds ship a JW Player config inside a Dean Edwards packer
+     * (`eval(function(p,a,c,k,e,d)...`). Unpacking it exposes the HLS links; the relative one on the
+     * embed host is the freshest, the absolute CDN ones are backups.
+     */
+    private fun resolvePacked(embed: String, embedUrl: String): List<StreamSource>? {
+        val script = PACKED.find(embed)?.value ?: return null
+        val unpacked = unpackPacked(script)
+        val scheme = embedUrl.substringBefore("://", "https")
+        val origin = "$scheme://" + embedUrl.substringAfter("://").substringBefore('/')
+        val url = listOf("hls4", "hls3", "hls2")
+            .mapNotNull { name -> Regex("""$name"\s*:\s*"([^"]+)"""").find(unpacked)?.groupValues?.get(1) }
+            .firstOrNull()
+            ?.let { if (it.startsWith("http")) it else origin + it }
+            ?: M3U8.find(unpacked)?.value
+            ?: return null
+        return listOf(
+            StreamSource(
+                url = url,
+                quality = "Auto",
+                server = hostOf(embedUrl),
+                mime = "application/x-mpegURL",
+            ),
+        )
     }
 
     /**
@@ -341,6 +368,10 @@ class MirrorClient(private val http: OkHttpClient) {
         internal fun isAdultCategory(label: String): Boolean =
             label.trim().lowercase() in ADULT_CATEGORIES
 
+        /** Embed URLs of a post; the markup sometimes uses uppercase tags/attributes. */
+        internal fun iframesOf(html: String): List<String> =
+            IFRAME.findAll(html).map { it.groupValues[1] }.distinct().toList()
+
         /** Host of an embed URL, e.g. "bun.p2pplay.pro". */
         internal fun hostOf(url: String): String =
             url.substringAfter("://", url).substringBefore('/').substringBefore('?')
@@ -367,6 +398,7 @@ class MirrorClient(private val http: OkHttpClient) {
         }
 
         private const val BYSE_HOST = "bysezoxexe.com"
+        private const val PACKED_MARKER = "eval(function(p,a,c,k,e,d)"
         private val JUICY_ALPHABET = "`%-+*$!_^="
         private const val JUICY_MARKER = "_juicycodes"
         private val JUICY_CALL = Regex("""_juicycodes\(([^)]*)\)""", RegexOption.DOT_MATCHES_ALL)
@@ -407,9 +439,36 @@ class MirrorClient(private val http: OkHttpClient) {
         private val YEAR_BLOCK = Regex("""<strong>Tahun:\s*</strong>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
         private val YEAR_LINK = Regex("""/year/(\d{4})/""")
         private val AIRED_YEAR = Regex("""itemprop="dateModified" datetime="(\d{4})""")
-        private val IFRAME = Regex("""<iframe[^>]+src="([^"]+)"""")
+        private val IFRAME = Regex("""<iframe[^>]+src="([^"]+)"""", RegexOption.IGNORE_CASE)
         private val BYSE_CODE = Regex("""/e/([A-Za-z0-9]+)""")
         private val MIRROR_BASE = Regex("\"mirror_base\"\\s*:\\s*\"([^\"]+)\"")
+        private val M3U8 = Regex("""https?://[^"'\s\\]+\.m3u8[^"'\s\\]*""")
+        private val PACKED = Regex(
+            """eval\(function\(p,a,c,k,e,d\).*?}\('(.*?)',(\d+),(\d+),'(.*?)'\.split\('\|'\)""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+
+        /**
+         * Dean Edwards packer: the payload's tokens are indices in base [radix] into the dictionary, so
+         * replacing them from the highest index down restores the original script.
+         */
+        internal fun unpackPacked(script: String): String {
+            val m = PACKED.find(script) ?: return script
+            var p = m.groupValues[1]
+            val radix = m.groupValues[2].toIntOrNull() ?: 62
+            var count = m.groupValues[3].toIntOrNull() ?: 0
+            val words = m.groupValues[4].split('|')
+            while (count-- > 0) {
+                val word = words.getOrNull(count)
+                if (!word.isNullOrEmpty()) {
+                    p = p.replace(
+                        Regex("\\b" + Regex.escape(count.toString(radix)) + "\\b"),
+                        Regex.escapeReplacement(word),
+                    )
+                }
+            }
+            return p.replace("\\/", "/").replace("\\'", "'")
+        }
 
         // ---------------------------------------------------------- base64url
 
