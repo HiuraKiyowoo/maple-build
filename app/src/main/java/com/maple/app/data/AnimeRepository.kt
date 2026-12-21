@@ -23,6 +23,18 @@ enum class SortOrder(val apiValue: String, val label: String) {
 /** Editorial picks from the home listings: trending and newly added titles. */
 data class HomePicks(val hot: List<Anime>, val fresh: List<Anime>)
 
+/** True when at least one result plausibly is the title the user typed: every meaningful query word appears. */
+internal fun List<Anime>.hasTitleMatchFor(query: String): Boolean {
+    val tokens = query.lowercase().split(Regex("[^a-z0-9]+"))
+        .filter { it.isNotBlank() && it.length > 1 && it !in TITLE_STOPWORDS }
+    if (tokens.isEmpty()) return isNotEmpty()
+    return any { anime -> tokens.all { it in anime.title.lowercase() } }
+}
+
+private val TITLE_STOPWORDS = setOf(
+    "the", "and", "of", "for", "to", "in", "on", "di", "yang", "dan", "sub", "indo",
+)
+
 /**
  * Remote data from our LK21 reader with a small in-memory cache so screens can show what they already know
  * (e.g. a poster tapped on Home) while the full payload loads.
@@ -80,7 +92,16 @@ class AnimeRepository(
     ): Result<List<Anime>> = io {
         val q = keyword.trim()
         val items = when {
-            q.isNotBlank() -> client.search(q, page).ifEmpty { mirror?.search(q, page).orEmpty() }
+            q.isNotBlank() -> {
+                val main = client.search(q, page)
+                if (main.hasTitleMatchFor(q)) {
+                    main
+                } else {
+                    // The main search is fuzzy ("sewu dino" returns Sew Torn, Ram Setu…): when nothing really
+                    // matches, the mirror takes over, and the main list is kept only if the mirror is empty.
+                    mirror?.search(q, page).orEmpty().ifEmpty { main }
+                }
+            }
             genre != null -> client.listing("/genre/${genreSlug(genre)}", page)
             type.equals("SERIES", ignoreCase = true) -> client.listing("/latest", page, series = true)
             else -> client.listing(

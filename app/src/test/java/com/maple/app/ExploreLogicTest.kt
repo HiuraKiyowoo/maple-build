@@ -1,6 +1,7 @@
 package com.maple.app
 
 import com.maple.app.data.Anime
+import com.maple.app.data.hasTitleMatchFor
 import com.maple.app.ui.explore.headerOffsetAfterScroll
 import com.maple.app.ui.explore.matchesGenres
 import com.maple.app.ui.explore.pickRandom
@@ -32,8 +33,19 @@ class ExploreLogicTest {
         assertEquals("b", pickRandom(list, Random(seed))?.id)
     }
 
-    // Header offset in px: 0 = fully shown, -height = fully hidden. Follows what the grid actually scrolled.
-    @Test fun headerHidesAsGridScrollsDown() = assertEquals(-50f, headerOffsetAfterScroll(0f, -50f, 300f), 0f)
+    @Test fun titleMatchRequiresEveryMeaningfulWord() {
+        val fuzzy = listOf(Anime(id = "1", title = "Sew Torn (2025)"), Anime(id = "2", title = "Ram Setu (2022)"))
+        assertFalse(fuzzy.hasTitleMatchFor("sewu dino"))
+        assertTrue((fuzzy + Anime(id = "3", title = "Sewu Dino")).hasTitleMatchFor("sewu dino"))
+        assertTrue(listOf(Anime(id = "3", title = "Sewu Dino")).hasTitleMatchFor("SEWU"))
+    }
+
+    @Test fun titleMatchIgnoresStopwords() {
+        assertTrue(listOf(Anime(id = "1", title = "Fast & Furious")).hasTitleMatchFor("fast and furious"))
+        assertFalse(listOf(Anime(id = "1", title = "Fast & Furious")).hasTitleMatchFor("furious seven"))
+    }
+
+    // Header offset in px: 0 = fully shown, -height = fully hidden. Follows what the grid actually scrolled.    @Test fun headerHidesAsGridScrollsDown() = assertEquals(-50f, headerOffsetAfterScroll(0f, -50f, 300f), 0f)
 
     @Test fun headerStopsWhenFullyHidden() = assertEquals(-300f, headerOffsetAfterScroll(-280f, -100f, 300f), 0f)
 
