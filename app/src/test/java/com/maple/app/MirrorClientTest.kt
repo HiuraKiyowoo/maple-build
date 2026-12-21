@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
@@ -104,6 +105,14 @@ class MirrorClientTest {
             val (map, plain) = playback(version, """{"sources":[{"url":"https://cdn.example/master.m3u8"}]}""")
             assertEquals(plain, mirror.decryptPlayback(map))
         }
+    }
+
+    @Test
+    fun `numeric json values parse from doubles and strings`() {
+        assertEquals(16, MirrorClient.intOf(16.0))
+        assertEquals(16, MirrorClient.intOf("16"))
+        assertEquals(1, MirrorClient.intOf(1))
+        assertNull(MirrorClient.intOf(null))
     }
 
     @Test

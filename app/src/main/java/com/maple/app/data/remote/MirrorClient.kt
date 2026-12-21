@@ -78,7 +78,7 @@ class MirrorClient(private val http: OkHttpClient) {
         val api = BYSE_BASE
         val captcha = json(postJson("$api/api/videos/$code/embed/captcha", "{}", referer))
         val nonce = captcha.str("pow_nonce") ?: throw IOException("captcha: no nonce")
-        val difficulty = captcha.str("pow_difficulty")?.toIntOrNull() ?: 0
+        val difficulty = intOf(captcha["pow_difficulty"]) ?: 0
         val powToken = captcha.str("pow_token") ?: throw IOException("captcha: no token")
         val solution = MirrorPow.solve(nonce, difficulty) ?: throw IOException("captcha: pow timed out")
         val verified = json(
@@ -264,6 +264,12 @@ class MirrorClient(private val http: OkHttpClient) {
         internal fun isAdultCategory(label: String): Boolean =
             label.trim().lowercase() in ADULT_CATEGORIES
 
+        /** JSON numbers arrive from Moshi as Double ("16.0"), so plain toIntOrNull would lose them. */
+        internal fun intOf(value: Any?): Int? = when (value) {
+            is Number -> value.toInt()
+            else -> value?.toString()?.toDoubleOrNull()?.toInt()
+        }
+
         fun isMirrorId(id: String): Boolean =
             id.startsWith(ID_PREFIX, ignoreCase = true)
 
@@ -332,12 +338,13 @@ internal object MirrorPow {
     private const val MIX_A = 2654435761L.toInt()
     private const val MIX_B = 2246822519L.toInt()
 
-    suspend fun solve(nonce: String, difficulty: Int): String? {
+    suspend fun solve(nonce: String, difficulty: Int, timeoutMs: Long = 180_000): String? {
         if (difficulty <= 0) return "0"
         val prefix = nonce.toByteArray(Charsets.US_ASCII) + ':'.code.toByte()
         val workers = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
         val found = AtomicBoolean(false)
         val answer = AtomicInteger(-1)
+        val deadline = System.currentTimeMillis() + timeoutMs
         coroutineScope {
             (0 until workers).map { worker ->
                 async(Dispatchers.Default) {
@@ -345,7 +352,12 @@ internal object MirrorPow {
                     val buffer = ByteArray(prefix.size + 10)
                     prefix.copyInto(buffer)
                     var counter = worker
+                    var spins = 0
                     while (!found.get()) {
+                        if (spins++ and 63 == 0 && System.currentTimeMillis() > deadline) {
+                            found.compareAndSet(false, true)
+                            break
+                        }
                         val length = prefix.size + writeCounter(buffer, prefix.size, counter)
                         if (hasher.leadingZeroBits(hasher.hash(buffer, length)) >= difficulty) {
                             if (found.compareAndSet(false, true)) answer.set(counter)
