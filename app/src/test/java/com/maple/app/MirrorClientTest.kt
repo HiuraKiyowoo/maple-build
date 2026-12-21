@@ -124,6 +124,28 @@ class MirrorClientTest {
     }
 
     @Test
+    fun `embed host is parsed`() {
+        assertEquals("bun.p2pplay.pro", MirrorClient.hostOf("https://bun.p2pplay.pro/#1ldxz3"))
+        assertEquals("bysezoxexe.com", MirrorClient.hostOf("https://bysezoxexe.com/e/abc/sewu-dino"))
+    }
+
+    /** Inverse of [MirrorClient.decodeJuicy], so the decoder is checked against a known config. */
+    private fun encodeJuicy(config: String, salt: String = "edk"): String {
+        val alphabet = "`%-+*$!_^="
+        val saltValue = salt.map { it.code - 100 }.joinToString("").toInt()
+        val digits = config.map { c -> (1000 + c.code + saltValue).toString().takeLast(4) }.joinToString("")
+        val symbols = digits.map { alphabet[it - '0'] }.joinToString("")
+        return Base64.getEncoder().encodeToString(symbols.toByteArray()) + salt
+    }
+
+    @Test
+    fun `juicy payload decodes to the player config`() {
+        val config = """var config = {"sources":{"type":"application/x-mpegURL","src":"https://zippy.example/stream/master.m3u8"}}"""
+        assertEquals(config, MirrorClient.decodeJuicy(encodeJuicy(config)))
+        assertEquals(config, MirrorClient.decodeJuicy(encodeJuicy(config, salt = "fde")))
+    }
+
+    @Test
     fun `pow solution satisfies the difficulty`() = runBlocking {
         val solution = MirrorPow.solve("maple", 8)
         assertNotNull(solution)

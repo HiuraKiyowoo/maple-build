@@ -28,9 +28,10 @@ import javax.crypto.spec.SecretKeySpec
  * Fallback catalogue: an LK21 mirror running WordPress/Muvipro. It is only consulted when the main source
  * returns no match (typically Indonesian films, which the main LK21 site refuses).
  *
- * The mirror embeds a Byse player. Playback resolves through Byse's captcha (a proof-of-work), then an
- * AES-256-GCM encrypted playback payload that carries the HLS URL. The mirror base URL is read from a small
- * remote config so a dead domain can be swapped without shipping a new APK.
+ * Each post embeds a third-party player, and different posts use different ones: Byse (captcha proof-of-work,
+ * then an AES-256-GCM encrypted playback payload), a juicycodes player whose config is an obfuscated inline
+ * script, or a p2p player that resolves its code through a small JSON API. The mirror base URL is read from a
+ * small remote config so a dead domain can be swapped without shipping a new APK.
  */
 class MirrorClient(private val http: OkHttpClient) {
 
@@ -63,15 +64,84 @@ class MirrorClient(private val http: OkHttpClient) {
 
     // ------------------------------------------------------------------ playback
 
-    /** Resolves the HLS sources behind the mirror's Byse iframe. */
+    /** Resolves the HLS sources behind whichever player the mirror post embeds. */
     suspend fun streams(id: String): List<StreamSource> {
         val slug = slugOf(id)
-        val html = cachedPage(slug) ?: get("${base()}/$slug/").also { rememberPage(slug, it) }
-        val iframe = IFRAME.find(html)?.groupValues?.get(1)
-            ?: throw IOException("no player for $id")
-        val code = BYSE_CODE.find(iframe)?.groupValues?.get(1)
-            ?: throw IOException("no video code for $id")
-        return resolveByse(code, iframe)
+        val pageUrl = "${base()}/$slug/"
+        val html = cachedPage(slug) ?: get(pageUrl).also { rememberPage(slug, it) }
+        val iframes = IFRAME.findAll(html).map { it.groupValues[1] }.distinct().toList()
+        if (iframes.isEmpty()) throw IOException("no player for $id")
+        var failure: IOException? = null
+        for (iframe in iframes) {
+            try {
+                val sources = resolveIframe(iframe, pageUrl)
+                if (sources.isNotEmpty()) return sources
+            } catch (e: IOException) {
+                failure = e
+            }
+        }
+        throw failure ?: IOException("no stream for $id")
+    }
+
+    /** A post can embed several players; each host resolves its own way. */
+    private suspend fun resolveIframe(iframe: String, referer: String): List<StreamSource> {
+        val host = hostOf(iframe)
+        if (host.endsWith(BYSE_HOST)) {
+            val code = BYSE_CODE.find(iframe)?.groupValues?.get(1)
+                ?: throw IOException("no video code for $iframe")
+            return resolveByse(code, iframe)
+        }
+        val embed = get(iframe, referer = referer)
+        if (embed.contains(JUICY_MARKER)) return resolveJuicy(embed, host)
+        resolveP2p(iframe)?.let { return it }
+        throw IOException("unsupported player: $host")
+    }
+
+    /**
+     * juicycodes embeds carry their player config as an obfuscated string: base64, then a symbol alphabet,
+     * then 4-digit groups holding `charCode + salt`, where the salt comes from the last three characters.
+     * Decoding yields a JS object literal whose `sources.src` is the HLS master playlist.
+     */
+    private fun resolveJuicy(embed: String, host: String): List<StreamSource> {
+        val call = JUICY_CALL.find(embed)?.groupValues?.get(1)
+            ?: throw IOException("juicy: no payload")
+        val payload = JUICY_PART.findAll(call).joinToString("") { it.groupValues[1] }
+        val config = decodeJuicy(payload)
+        val sources = runCatching { json(config.substring(config.indexOf('{'))) }.getOrNull()
+            ?.get("sources") as? Map<*, *>
+        val url = sources?.str("src") ?: JUICY_SRC.find(config)?.groupValues?.get(1)?.replace("\\/", "/")
+            ?: throw IOException("juicy: no stream")
+        val type = sources?.str("type") ?: JUICY_TYPE.find(config)?.groupValues?.get(1)
+        return listOf(
+            StreamSource(
+                url = url,
+                quality = "Auto",
+                server = host,
+                mime = hlsMime(type) ?: if (url.contains(".m3u8", true)) "application/x-mpegURL" else null,
+            ),
+        )
+    }
+
+    /** p2p players keep a short code in the URL fragment and resolve it to a stream through a JSON API. */
+    private suspend fun resolveP2p(iframe: String): List<StreamSource>? {
+        val host = hostOf(iframe)
+        val code = iframe.substringAfter('#', "").trim()
+        if (code.isEmpty()) return null
+        val raw = runCatching {
+            get(
+                "https://$host/api/public/resolve?file1=$code&host=$host",
+                extraHeaders = mapOf("X-Forwarded-Host" to host),
+            )
+        }.getOrNull() ?: return null
+        val url = json(raw).str("url") ?: return null
+        return listOf(
+            StreamSource(
+                url = url,
+                quality = "Auto",
+                server = host,
+                mime = if (url.contains(".m3u8", true)) "application/x-mpegURL" else null,
+            ),
+        )
     }
 
     private suspend fun resolveByse(code: String, referer: String): List<StreamSource> {
@@ -179,10 +249,17 @@ class MirrorClient(private val http: OkHttpClient) {
 
     // ------------------------------------------------------------------ http
 
-    private suspend fun get(url: String, referer: String? = null): String = withContext(Dispatchers.IO) {
+    private suspend fun get(
+        url: String,
+        referer: String? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url)
             .header("User-Agent", Lk21Client.USER_AGENT)
-            .apply { if (referer != null) header("Referer", referer) }
+            .apply {
+                if (referer != null) header("Referer", referer)
+                extraHeaders.forEach { (name, value) -> header(name, value) }
+            }
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
@@ -263,6 +340,39 @@ class MirrorClient(private val http: OkHttpClient) {
 
         internal fun isAdultCategory(label: String): Boolean =
             label.trim().lowercase() in ADULT_CATEGORIES
+
+        /** Host of an embed URL, e.g. "bun.p2pplay.pro". */
+        internal fun hostOf(url: String): String =
+            url.substringAfter("://", url).substringBefore('/').substringBefore('?')
+
+        /**
+         * Decodes a juicycodes payload. The alphabet maps characters to digits; every four digits are
+         * `1000 + charCode + salt` (the player takes them modulo 1000), and the salt is the last three
+         * characters, each digit being `charCode - 100`.
+         */
+        internal fun decodeJuicy(payload: String): String {
+            if (payload.length < 8) return ""
+            val inner = String(base64Url(payload.dropLast(3)), Charsets.ISO_8859_1)
+            val digits = buildString(inner.length) {
+                for (ch in inner) {
+                    val index = JUICY_ALPHABET.indexOf(ch)
+                    if (index >= 0) append(index)
+                }
+            }
+            val salt = payload.takeLast(3).map { it.code - 100 }.joinToString("").toIntOrNull() ?: 0
+            return digits.chunked(4)
+                .filter { it.length == 4 }
+                .map { (it.toInt() % 1000 - salt).toChar() }
+                .joinToString("")
+        }
+
+        private const val BYSE_HOST = "bysezoxexe.com"
+        private val JUICY_ALPHABET = "`%-+*$!_^="
+        private const val JUICY_MARKER = "_juicycodes"
+        private val JUICY_CALL = Regex("""_juicycodes\(([^)]*)\)""", RegexOption.DOT_MATCHES_ALL)
+        private val JUICY_PART = Regex(""""([^"]*)"""")
+        private val JUICY_SRC = Regex(""""src"\s*:\s*"([^"]+)"""")
+        private val JUICY_TYPE = Regex(""""type"\s*:\s*"([^"]+)"""")
 
         /**
          * Media3 only recognises "application/x-mpegURL". Byse sends "application/vnd.apple.mpegurl", which
