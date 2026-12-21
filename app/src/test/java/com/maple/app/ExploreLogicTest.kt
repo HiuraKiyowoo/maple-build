@@ -45,6 +45,12 @@ class ExploreLogicTest {
         assertFalse(listOf(Anime(id = "1", title = "Fast & Furious")).hasTitleMatchFor("furious seven"))
     }
 
+    @Test fun titleMatchUsesWholeWords() {
+        assertFalse(listOf(Anime(id = "1", title = "Dancing on Glass (Las niAas de cristal)")).hasTitleMatchFor("nia"))
+        assertTrue(listOf(Anime(id = "2", title = "Nia")).hasTitleMatchFor("nia"))
+        assertTrue(listOf(Anime(id = "3", title = "Spider-Man")).hasTitleMatchFor("spider man"))
+    }
+
     // Header offset in px: 0 = fully shown, -height = fully hidden. Follows what the grid actually scrolled.    @Test fun headerHidesAsGridScrollsDown() = assertEquals(-50f, headerOffsetAfterScroll(0f, -50f, 300f), 0f)
 
     @Test fun headerStopsWhenFullyHidden() = assertEquals(-300f, headerOffsetAfterScroll(-280f, -100f, 300f), 0f)

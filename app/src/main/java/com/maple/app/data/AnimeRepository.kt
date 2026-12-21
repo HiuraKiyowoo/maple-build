@@ -28,8 +28,15 @@ internal fun List<Anime>.hasTitleMatchFor(query: String): Boolean {
     val tokens = query.lowercase().split(Regex("[^a-z0-9]+"))
         .filter { it.isNotBlank() && it.length > 1 && it !in TITLE_STOPWORDS }
     if (tokens.isEmpty()) return isNotEmpty()
-    return any { anime -> tokens.all { it in anime.title.lowercase() } }
+    return any { anime ->
+        val title = anime.title.lowercase()
+        tokens.all { word -> title.containsWord(word) }
+    }
 }
+
+/** Whole-word match: "nia" must not match "nian" or "nias". */
+private fun String.containsWord(word: String): Boolean =
+    Regex("(?<![a-z0-9])${Regex.escape(word)}(?![a-z0-9])").containsMatchIn(this)
 
 private val TITLE_STOPWORDS = setOf(
     "the", "and", "of", "for", "to", "in", "on", "di", "yang", "dan", "sub", "indo",
