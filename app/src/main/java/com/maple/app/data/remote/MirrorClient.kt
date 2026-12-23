@@ -117,7 +117,7 @@ class MirrorClient(private val http: OkHttpClient) {
      * CDN playlists, while hls4 is sometimes a decoy playlist of ad images on tiktokcdn. Probe the
      * candidates in preference order and skip anything that is not a real HLS playlist.
      */
-    private suspend fun resolvePacked(embed: String, embedUrl: String): List<StreamSource>? {
+    internal suspend fun resolvePacked(embed: String, embedUrl: String): List<StreamSource>? {
         val script = PACKED.find(embed)?.value ?: return null
         val unpacked = unpackPacked(script)
         val scheme = embedUrl.substringBefore("://", "https")
@@ -178,7 +178,7 @@ class MirrorClient(private val http: OkHttpClient) {
      * then 4-digit groups holding `charCode + salt`, where the salt comes from the last three characters.
      * Decoding yields a JS object literal whose `sources.src` is the HLS master playlist.
      */
-    private fun resolveJuicy(embed: String, host: String): List<StreamSource> {
+    internal fun resolveJuicy(embed: String, host: String): List<StreamSource> {
         val call = JUICY_CALL.find(embed)?.groupValues?.get(1)
             ?: throw IOException("juicy: no payload")
         val payload = JUICY_PART.findAll(call).joinToString("") { it.groupValues[1] }

@@ -20,6 +20,7 @@ import com.maple.app.data.backup.BackupRepository
 import com.maple.app.data.backup.BackupWorker
 import com.maple.app.data.remote.Lk21Client
 import com.maple.app.data.remote.MirrorClient
+import com.maple.app.data.remote.OppadramaClient
 import com.maple.app.data.remote.NetworkStatus
 import com.maple.app.data.remote.apiCacheClient
 import com.maple.app.data.AppInstaller
@@ -67,6 +68,7 @@ class AppContainer(private val app: Application) {
     val animeRepository = AnimeRepository(
         Lk21Client(apiHttpClient),
         MirrorClient(apiHttpClient),
+        OppadramaClient(apiHttpClient),
         mature = { settingsStore.matureContent.first() },
     )
 

@@ -2,6 +2,7 @@ package com.maple.app.data
 
 import com.maple.app.data.remote.Lk21Client
 import com.maple.app.data.remote.MirrorClient
+import com.maple.app.data.remote.OppadramaClient
 import com.maple.app.util.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -24,25 +25,6 @@ enum class SortOrder(val apiValue: String, val label: String) {
 /** Editorial picks from the home listings: trending and newly added titles. */
 data class HomePicks(val hot: List<Anime>, val fresh: List<Anime>)
 
-/** True when at least one result plausibly is the title the user typed: every meaningful query word appears. */
-internal fun List<Anime>.hasTitleMatchFor(query: String): Boolean {
-    val tokens = query.lowercase().split(Regex("[^a-z0-9]+"))
-        .filter { it.isNotBlank() && it.length > 1 && it !in TITLE_STOPWORDS }
-    if (tokens.isEmpty()) return isNotEmpty()
-    return any { anime ->
-        val title = anime.title.lowercase()
-        tokens.all { word -> title.containsWord(word) }
-    }
-}
-
-/** Whole-word match: "nia" must not match "nian" or "nias". */
-private fun String.containsWord(word: String): Boolean =
-    Regex("(?<![a-z0-9])${Regex.escape(word)}(?![a-z0-9])").containsMatchIn(this)
-
-private val TITLE_STOPWORDS = setOf(
-    "the", "and", "of", "for", "to", "in", "on", "di", "yang", "dan", "sub", "indo",
-)
-
 /**
  * Remote data from our LK21 reader with a small in-memory cache so screens can show what they already know
  * (e.g. a poster tapped on Home) while the full payload loads.
@@ -51,6 +33,8 @@ class AnimeRepository(
     private val client: Lk21Client,
     /** Fallback catalogue, consulted only when the main source has no match. */
     private val mirror: MirrorClient? = null,
+    /** Third source, consulted when neither LK21 nor the mirror has the title. */
+    private val oppadrama: OppadramaClient? = null,
     /** Global "Mature content" preference; false hides anime carrying explicit mature genres. */
     private val mature: suspend () -> Boolean = { false },
 ) {
@@ -103,11 +87,16 @@ class AnimeRepository(
             q.isNotBlank() -> {
                 val main = client.search(q, page)
                 if (main.hasTitleMatchFor(q)) {
-                    main
+                    main.rankByTitle(q)
                 } else {
                     // The main search is fuzzy ("sewu dino" returns Sew Torn, Ram Setu…): when nothing really
-                    // matches, the mirror takes over, and the main list is kept only if the mirror is empty.
-                    mirror?.search(q, page).orEmpty().ifEmpty { main }
+                    // matches, the mirror takes over, then Oppadrama under its English titles.
+                    val mirrored = mirror?.search(q, page).orEmpty()
+                    val mirrorMatches = if (mirrored.hasTitleMatchFor(q)) mirrored.rankByTitle(q) else emptyList()
+                    mirrorMatches.ifEmpty {
+                        val oppa = oppadrama?.search(q, page).orEmpty()
+                        oppa.ifEmpty { mirrored.ifEmpty { main } }
+                    }
                 }
             }
             genre != null -> client.listing("/genre/${genreSlug(genre)}", page)
@@ -174,6 +163,12 @@ class AnimeRepository(
     /** Detail plus the franchise list ("S1", "Movie", …) that only the detail response carries. */
     suspend fun detailWithSeasons(id: String): Result<AnimeDetail> = io {
         detailLock.withLock {
+            if (oppadrama != null && OppadramaClient.isOppadramaId(id)) {
+                val anime = oppadrama.detail(id)
+                animeCache.merge(id, anime, ::mergeAnime)
+                episodeCache[id] = oppadrama.episodes(anime)
+                return@withLock AnimeDetail(animeCache[id] ?: anime, emptyList())
+            }
             if (mirror != null && MirrorClient.isMirrorId(id)) {
                 val anime = mirror.detail(id)
                 animeCache.merge(id, anime, ::mergeAnime)
@@ -193,6 +188,11 @@ class AnimeRepository(
         if (page != 0) return@io emptyList()
         val cached = episodeCache[animeId]
         if (cached != null && !forceRefresh) return@io cached
+        if (oppadrama != null && OppadramaClient.isOppadramaId(animeId)) {
+            val anime = animeCache[animeId] ?: oppadrama.detail(animeId)
+            animeCache.merge(animeId, anime, ::mergeAnime)
+            return@io oppadrama.episodes(anime).also { episodeCache[animeId] = it }
+        }
         if (mirror != null && MirrorClient.isMirrorId(animeId)) {
             val anime = mirror.detail(animeId)
             animeCache.merge(animeId, anime, ::mergeAnime)
@@ -207,7 +207,13 @@ class AnimeRepository(
     /** Substring match on the episode number or title, e.g. "10" -> 10, 100–109, 110, 210… */
     suspend fun searchEpisodes(animeId: String, query: String): Result<List<Episode>> = io {
         val q = query.trim()
-        val all = episodeCache[animeId] ?: client.detail(animeId).also { episodeCache[animeId] = it.episodes }.episodes
+        val all = episodeCache[animeId] ?: when {
+            oppadrama != null && OppadramaClient.isOppadramaId(animeId) ->
+                oppadrama.episodes(animeCache[animeId] ?: oppadrama.detail(animeId))
+            mirror != null && MirrorClient.isMirrorId(animeId) ->
+                mirror.episodes(mirror.detail(animeId))
+            else -> client.detail(animeId).episodes
+        }.also { episodeCache[animeId] = it }
         all.filter { it.number.contains(q, ignoreCase = true) || it.title.contains(q, ignoreCase = true) }
     }
 
@@ -224,9 +230,14 @@ class AnimeRepository(
 
     suspend fun stream(episodeId: String): Result<EpisodeStream> = io {
         val viaMirror = mirror != null && MirrorClient.isMirrorId(episodeId)
-        DebugLog.log("stream", "resolve id=$episodeId via=${if (viaMirror) "mirror" else "main"}")
+        val viaOppa = oppadrama != null && OppadramaClient.isOppadramaId(episodeId)
+        DebugLog.log("stream", "resolve id=$episodeId via=${when { viaOppa -> "oppadrama"; viaMirror -> "mirror"; else -> "main" }}")
         val sources = try {
-            if (viaMirror) mirror!!.streams(episodeId) else client.streams(episodeId)
+            when {
+                viaOppa -> oppadrama!!.streams(episodeId)
+                viaMirror -> mirror!!.streams(episodeId)
+                else -> client.streams(episodeId)
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             DebugLog.log("stream", "gagal id=$episodeId ${e.javaClass.simpleName}: ${e.message}")
