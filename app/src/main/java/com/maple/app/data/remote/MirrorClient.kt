@@ -16,8 +16,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.math.BigInteger
 import java.net.URI
 import java.net.URLEncoder
+import java.security.KeyPairGenerator
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.interfaces.ECPublicKey
+import java.security.spec.ECGenParameterSpec
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -210,7 +216,16 @@ class MirrorClient(private val http: OkHttpClient) {
 
     private suspend fun resolveByse(code: String, referer: String): List<StreamSource> {
         val api = BYSE_BASE
-        val captcha = json(postJson("$api/api/videos/$code/embed/captcha", "{}", referer))
+        // Byse rejects its API unless the call carries same-origin fetch metadata, then wants a
+        // device attestation (P-256 challenge signature + browser fingerprint) before playback.
+        val fingerprint = attestByse(api, referer)
+        val captcha = json(
+            postJson(
+                "$api/api/videos/$code/embed/captcha",
+                mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
+                referer,
+            ),
+        )
         val nonce = captcha.str("pow_nonce") ?: throw IOException("captcha: no nonce")
         val difficulty = intOf(captcha["pow_difficulty"]) ?: 0
         val powToken = captcha.str("pow_token") ?: throw IOException("captcha: no token")
@@ -218,13 +233,24 @@ class MirrorClient(private val http: OkHttpClient) {
         val verified = json(
             postJson(
                 "$api/api/videos/$code/embed/captcha/verify",
-                mapAdapter.toJson(mapOf("pow_token" to powToken, "solution" to solution)),
+                mapAdapter.toJson(
+                    mapOf(
+                        "pow_token" to powToken,
+                        "solution" to solution,
+                        "fingerprint" to fingerprint,
+                    ),
+                ),
                 referer,
             ),
         )
         val token = verified.str("token") ?: throw IOException("captcha: rejected")
         val playback = json(
-            postJson("$api/api/videos/$code/embed/playback", FINGERPRINT, referer, token),
+            postJson(
+                "$api/api/videos/$code/embed/playback",
+                mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
+                referer,
+                token,
+            ),
         )["playback"] as? Map<*, *> ?: throw IOException("playback: empty")
         val plain = decryptPlayback(playback.asStringMap())
         val sources = json(plain)["sources"] as? List<*> ?: return emptyList()
@@ -331,20 +357,100 @@ class MirrorClient(private val http: OkHttpClient) {
         }
     }
 
+    /** Challenges and attests a throwaway P-256 device key, returning the fingerprint body field. */
+    private suspend fun attestByse(api: String, referer: String): Map<String, Any?> {
+        val challenge = json(postJson("$api/api/videos/access/challenge", null, referer))
+        val nonce = challenge.str("nonce") ?: throw IOException("attest: no nonce")
+        val challengeId = challenge.str("challenge_id") ?: throw IOException("attest: no challenge")
+        val keys = KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val der = Signature.getInstance("SHA256withECDSA").run {
+            initSign(keys.private)
+            update(nonce.toByteArray(Charsets.UTF_8))
+            sign()
+        }
+        val publicKey = keys.public as ECPublicKey
+        val publicJwk = mapOf(
+            "kty" to "EC",
+            "crv" to "P-256",
+            "x" to base64UrlEncode(fixed32(publicKey.w.affineX)),
+            "y" to base64UrlEncode(fixed32(publicKey.w.affineY)),
+        )
+        val random = SecureRandom()
+        fun randomHash() = base64UrlEncode(ByteArray(32).also(random::nextBytes))
+        val client = mapOf(
+            "user_agent" to Lk21Client.USER_AGENT,
+            "brand_full_versions" to listOf(
+                mapOf("brand" to "Chromium", "version" to "126"),
+                mapOf("brand" to "Not.A/Brand", "version" to "24"),
+                mapOf("brand" to "Android WebView", "version" to "126"),
+            ),
+            "platform" to "Android",
+            "pixel_ratio" to 2.625,
+            "screen_width" to 1080,
+            "screen_height" to 2340,
+            "color_depth" to 24,
+            "languages" to listOf("en-US", "en"),
+            "timezone" to "Asia/Jakarta",
+            "hardware_concurrency" to Runtime.getRuntime().availableProcessors(),
+            "device_memory" to 4,
+            "touch_points" to 5,
+            "webgl_vendor" to "Qualcomm",
+            "webgl_renderer" to "Adreno (TM) 640",
+            "canvas_hash" to randomHash(),
+            "audio_hash" to randomHash(),
+            "webgl_params_hash" to randomHash(),
+            "fonts_hash" to randomHash(),
+            "codecs_hash" to randomHash(),
+            "media_devices" to "ai1ao1vi1",
+            "pointer_type" to "touch",
+            "extra" to mapOf("vendor" to "Google Inc.", "appVersion" to Lk21Client.USER_AGENT),
+        )
+        val body = mapAdapter.toJson(
+            mapOf(
+                "viewer_id" to "",
+                "device_id" to "",
+                "challenge_id" to challengeId,
+                "nonce" to nonce,
+                "signature" to base64UrlEncode(ecdsaDerToRaw(der)),
+                "public_key" to publicJwk,
+                "client" to client,
+                "storage" to emptyMap<String, Any?>(),
+                "attributes" to mapOf("entropy" to "high"),
+            ),
+        )
+        val attested = json(postJson("$api/api/videos/access/attest", body, referer))
+        val token = attested.str("token") ?: throw IOException("attest: no token")
+        return mapOf(
+            "token" to token,
+            "viewer_id" to attested.str("viewer_id").orEmpty(),
+            "device_id" to attested.str("device_id").orEmpty(),
+            "confidence" to ((attested["confidence"] as? Number)?.toDouble() ?: 0.0),
+        )
+    }
+
     private suspend fun postJson(
         url: String,
-        body: String,
+        body: String?,
         referer: String?,
         captchaToken: String? = null,
     ): String = withContext(Dispatchers.IO) {
+        val payload = body?.toRequestBody(JSON) ?: ByteArray(0).toRequestBody(null)
         val request = Request.Builder().url(url)
             .header("User-Agent", Lk21Client.USER_AGENT)
-            .header("Content-Type", "application/json")
+            .header("Accept", "*/*")
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .header("Origin", BYSE_BASE)
+            .header("Sec-Fetch-Site", "same-origin")
+            .header("Sec-Fetch-Mode", "cors")
+            .header("Sec-Fetch-Dest", "empty")
             .apply {
+                if (body != null) header("Content-Type", "application/json")
                 if (referer != null) header("Referer", referer)
                 if (captchaToken != null) header("X-Captcha-Token", captchaToken)
             }
-            .post(body.toRequestBody(JSON))
+            .post(payload)
             .build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
@@ -394,8 +500,6 @@ class MirrorClient(private val http: OkHttpClient) {
 
         private const val PAGE_CACHE_MS = 60_000L
         private val JSON = "application/json".toMediaType()
-        private const val FINGERPRINT =
-            """{"fingerprint":{"token":"","viewer_id":"","device_id":"","confidence":0}}"""
 
         /** Adult categories of the mirror; their posts carry no mature genre the app could filter on. */
         private val ADULT_CATEGORIES = setOf(
@@ -548,6 +652,67 @@ class MirrorClient(private val http: OkHttpClient) {
                 }
             }
             return out.toByteArray()
+        }
+
+        private const val B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+        /** Padding-free base64url, as used by WebCrypto exports and JWK coordinates. */
+        internal fun base64UrlEncode(bytes: ByteArray): String {
+            val out = StringBuilder(bytes.size * 4 / 3 + 4)
+            var i = 0
+            while (i < bytes.size) {
+                val b0 = bytes[i++].toInt() and 0xff
+                val b1 = if (i < bytes.size) bytes[i++].toInt() and 0xff else -1
+                val b2 = if (i < bytes.size) bytes[i++].toInt() and 0xff else -1
+                out.append(B64URL[b0 shr 2])
+                out.append(B64URL[((b0 and 3) shl 4) or (if (b1 >= 0) b1 shr 4 else 0)])
+                if (b1 >= 0) out.append(B64URL[((b1 and 15) shl 2) or (if (b2 >= 0) b2 shr 6 else 0)])
+                if (b2 >= 0) out.append(B64URL[b2 and 63])
+            }
+            return out.toString()
+        }
+
+        /**
+         * WebCrypto ECDSA signatures are fixed 32-byte r||s (IEEE P1363), while the JCA returns DER.
+         * Strips the DER header and left-pads both integers to 64 bytes.
+         */
+        internal fun ecdsaDerToRaw(der: ByteArray): ByteArray {
+            var pos = 0
+            if (der.isEmpty() || der[pos++] != 0x30.toByte()) throw IOException("bad DER signature")
+            pos += derHeaderLength(der, pos)
+            val out = ByteArray(64)
+            for (part in 0 until 2) {
+                if (pos >= der.size || der[pos++] != 0x02.toByte()) throw IOException("bad DER integer")
+                if (pos >= der.size) throw IOException("bad DER integer")
+                val len = der[pos++].toInt() and 0xff
+                if (len and 0x80 != 0 || pos + len > der.size) throw IOException("bad DER integer length")
+                var start = pos
+                val end = pos + len
+                while (start < end - 1 && der[start] == 0.toByte()) start++
+                val size = end - start
+                if (size > 32) throw IOException("DER integer too long")
+                System.arraycopy(der, start, out, part * 32 + (32 - size), size)
+                pos = end
+            }
+            return out
+        }
+
+        private fun derHeaderLength(der: ByteArray, pos: Int): Int {
+            val first = der[pos].toInt() and 0xff
+            if (first and 0x80 == 0) return 1
+            val count = first and 0x7f
+            if (count == 0 || count > 2 || pos + 1 + count > der.size) throw IOException("bad DER length")
+            var total = 0
+            for (i in 0 until count) total = (total shl 8) or (der[pos + 1 + i].toInt() and 0xff)
+            return 1 + count
+        }
+
+        private fun fixed32(value: BigInteger): ByteArray {
+            val raw = value.toByteArray()
+            val out = ByteArray(32)
+            if (raw.size >= 32) System.arraycopy(raw, raw.size - 32, out, 0, 32)
+            else System.arraycopy(raw, 0, out, 32 - raw.size, raw.size)
+            return out
         }
     }
 }

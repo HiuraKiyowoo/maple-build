@@ -179,6 +179,26 @@ class MirrorClientTest {
     }
 
     @Test
+    fun `base64url encoder matches standard URL alphabet without padding`() {
+        assertEquals("aGVsbG8", MirrorClient.base64UrlEncode("hello".toByteArray()))
+        assertEquals(listOf(0xFB, 0xFF), MirrorClient.base64UrlEncode(byteArrayOf(0xFB.toByte(), 0xFF.toByte())).let {
+            MirrorClient.base64Url(it).map { b -> b.toInt() and 0xff }
+        })
+    }
+
+    @Test
+    fun `der ecdsa signature converts to fixed raw r and s`() {
+        // SEQUENCE { INTEGER 1, INTEGER 0x80 } -> r = 1, s = 0x80, each left-padded to 32 bytes.
+        val der = byteArrayOf(0x30, 6, 0x02, 1, 1, 0x02, 1, 0x80.toByte())
+        val raw = MirrorClient.ecdsaDerToRaw(der)
+        assertEquals(64, raw.size)
+        assertEquals(1, raw[31].toInt())
+        assertEquals(0x80, raw[63].toInt() and 0xff)
+        assertEquals(0, raw[0].toInt())
+        assertEquals(0, raw[32].toInt())
+    }
+
+    @Test
     fun `pow solution satisfies the difficulty`() = runBlocking {
         val solution = MirrorPow.solve("maple", 8)
         assertNotNull(solution)
