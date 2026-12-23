@@ -28,6 +28,7 @@ import com.maple.app.data.local.PlaybackBookmarkEntity
 import com.maple.app.data.local.SettingsStore
 import com.maple.app.data.local.VideoResize
 import com.maple.app.R
+import com.maple.app.util.DebugLog
 import com.maple.app.util.UiText
 import com.maple.app.util.formatDuration
 import com.maple.app.util.friendlyText
@@ -184,10 +185,12 @@ class PlayerViewModel(
             val resumeAt = library.savedPosition(episode.id)
             if (playOffline(episode, resumeAt)) return@launch
             val stream = repo.stream(episode.id).getOrElse { e ->
+                DebugLog.log("player", "stream gagal ep=${episode.id}: ${e.javaClass.simpleName}: ${e.message}")
                 _state.update { it.copy(loading = false, error = e.friendlyText()) }
                 return@launch
             }
             if (stream.sources.isEmpty()) {
+                DebugLog.log("player", "tanpa sumber ep=${episode.id}")
                 _state.update { it.copy(loading = false, error = UiText(R.string.watch_err_no_source)) }
                 return@launch
             }
@@ -203,6 +206,11 @@ class PlayerViewModel(
                 library.sourceStats().associate { it.sourceKey to SourceReliability(it.successes, it.failures, it.startupTotalMs) }
             }.getOrDefault(emptyMap())
             val ranked = stream.sources.smartOrder(preferred, stats)
+            DebugLog.log(
+                "player",
+                "pilih ep=${episode.id} preferred=${preferred}p ranked=" +
+                    ranked.joinToString(" | ") { "${it.server}/${it.quality} ${it.url}" },
+            )
             _state.update {
                 it.copy(
                     episode = merged,
@@ -314,7 +322,9 @@ class PlayerViewModel(
         if (s.offline) return false
         failedUrls += current.url
         recordSourceFailure(current)
-        val lower = s.sources.nextLowerThan(current, failedUrls) ?: return false
+        val lower = s.sources.nextLowerThan(current, failedUrls)
+        DebugLog.log("player", "fallback dari=${current.url} lower=${lower?.url}")
+        if (lower == null) return false
         sourceStartedAt = System.currentTimeMillis()
         sourceSuccessRecordedFor = null
         _state.update {

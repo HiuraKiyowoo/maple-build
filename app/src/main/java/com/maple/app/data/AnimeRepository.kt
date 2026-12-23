@@ -2,6 +2,7 @@ package com.maple.app.data
 
 import com.maple.app.data.remote.Lk21Client
 import com.maple.app.data.remote.MirrorClient
+import com.maple.app.util.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -222,11 +223,20 @@ class AnimeRepository(
     }
 
     suspend fun stream(episodeId: String): Result<EpisodeStream> = io {
-        val sources = if (mirror != null && MirrorClient.isMirrorId(episodeId)) {
-            mirror.streams(episodeId)
-        } else {
-            client.streams(episodeId)
+        val viaMirror = mirror != null && MirrorClient.isMirrorId(episodeId)
+        DebugLog.log("stream", "resolve id=$episodeId via=${if (viaMirror) "mirror" else "main"}")
+        val sources = try {
+            if (viaMirror) mirror!!.streams(episodeId) else client.streams(episodeId)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            DebugLog.log("stream", "gagal id=$episodeId ${e.javaClass.simpleName}: ${e.message}")
+            throw e
         }
+        DebugLog.log(
+            "stream",
+            "sources id=$episodeId count=${sources.size} " +
+                sources.joinToString(" | ") { "${it.server}/${it.quality} ${it.url}" },
+        )
         EpisodeStream(episode = episodeCache.values.firstOrNull { list -> list.any { it.id == episodeId } }?.firstOrNull { it.id == episodeId }, sources = sources)
     }
 

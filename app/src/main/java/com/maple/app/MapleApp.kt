@@ -28,6 +28,7 @@ import com.maple.app.data.notify.EpisodeNotifyWorker
 import com.maple.app.data.notify.ReleaseNotifyWorker
 import com.maple.app.data.notify.AppUpdateWorker
 import com.maple.app.playback.PlaybackHolder
+import com.maple.app.util.DebugLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,6 +105,7 @@ class MapleApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.init(this)
         catatCrash()
         container = AppContainer(this)
         EpisodeNotifyWorker.schedule(this)

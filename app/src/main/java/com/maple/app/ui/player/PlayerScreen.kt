@@ -175,6 +175,7 @@ import com.maple.app.ui.motion.Motion
 import com.maple.app.MapleApp
 import com.maple.app.ui.navigation.Routes
 import com.maple.app.R
+import com.maple.app.util.DebugLog
 import com.maple.app.util.UiText
 import com.maple.app.util.estimateDownloadBytes
 import com.maple.app.util.formatBytes
@@ -391,6 +392,7 @@ fun PlayerRoute(
 
             override fun onRenderedFirstFrame() {
                 playback.firstFrame = true
+                DebugLog.log("player", "firstFrame url=${player.currentMediaItem?.localConfiguration?.uri}")
                 vm.onSourceStarted()
             }
 
@@ -402,6 +404,13 @@ fun PlayerRoute(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val cause = generateSequence<Throwable>(error.cause) { it.cause }
+                    .joinToString(" <- ") { "${it.javaClass.name}: ${it.message}" }
+                DebugLog.log(
+                    "player",
+                    "onPlayerError code=${error.errorCode} url=${player.currentMediaItem?.localConfiguration?.uri} " +
+                        "msg=${error.message} cause=$cause",
+                )
                 // A smaller file often plays where the bigger one failed; only surface the error when nothing is left.
                 if (shouldFallBack(error.errorCode) && vm.fallBack(player.effectivePosition(playback).coerceAtLeast(0))) return
                 playback.error = when (error.errorCode) {
@@ -462,6 +471,7 @@ fun PlayerRoute(
             playback.firstFrame = true
             return@LaunchedEffect
         }
+        DebugLog.log("player", "setMediaItem url=${source.url} mime=${source.mime} pos=${state.startPositionMs}")
         player.setMediaItem(mediaItem(source.url, nowPlaying(res, state.episode, state.anime), source.mime), state.startPositionMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = !sleepExpired

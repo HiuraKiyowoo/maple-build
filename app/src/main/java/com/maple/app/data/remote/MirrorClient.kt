@@ -3,6 +3,7 @@ package com.maple.app.data.remote
 import com.maple.app.data.Anime
 import com.maple.app.data.Episode
 import com.maple.app.data.StreamSource
+import com.maple.app.util.DebugLog
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +77,10 @@ class MirrorClient(private val http: OkHttpClient) {
     suspend fun streams(id: String): List<StreamSource> {
         val slug = slugOf(id)
         val pageUrl = "${base()}/$slug/"
-        val html = cachedPage(slug) ?: get(pageUrl).also { rememberPage(slug, it) }
+        val cached = cachedPage(slug)
+        val html = cached ?: get(pageUrl).also { rememberPage(slug, it) }
         val iframes = iframesOf(html)
+        DebugLog.log("mirror", "streams id=$id url=$pageUrl cached=${cached != null} html=${html.length} iframes=$iframes")
         if (iframes.isEmpty()) throw IOException("no player for $id")
         var failure: IOException? = null
         for (iframe in iframes) {
@@ -85,6 +88,7 @@ class MirrorClient(private val http: OkHttpClient) {
                 val sources = resolveIframe(iframe, pageUrl)
                 if (sources.isNotEmpty()) return sources
             } catch (e: IOException) {
+                DebugLog.log("mirror", "iframe gagal $iframe: ${e.message}")
                 failure = e
             }
         }
@@ -94,6 +98,7 @@ class MirrorClient(private val http: OkHttpClient) {
     /** A post can embed several players; each host resolves its own way. */
     private suspend fun resolveIframe(iframe: String, referer: String): List<StreamSource> {
         val host = hostOf(iframe)
+        DebugLog.log("mirror", "resolve iframe=$iframe host=$host")
         if (host.endsWith(BYSE_HOST)) {
             val code = BYSE_CODE.find(iframe)?.groupValues?.get(1)
                 ?: throw IOException("no video code for $iframe")
@@ -120,6 +125,7 @@ class MirrorClient(private val http: OkHttpClient) {
         val candidates = packedStreamUrls(unpacked, origin)
         if (candidates.isEmpty()) return null
         val url = candidates.firstOrNull { looksLikeHls(it, embedUrl) } ?: candidates.first()
+        DebugLog.log("packed", "embed=$embedUrl candidates=$candidates picked=$url")
         return listOf(
             StreamSource(
                 url = url,
@@ -182,6 +188,7 @@ class MirrorClient(private val http: OkHttpClient) {
         val url = sources?.str("src") ?: JUICY_SRC.find(config)?.groupValues?.get(1)?.replace("\\/", "/")
             ?: throw IOException("juicy: no stream")
         val type = sources?.str("type") ?: JUICY_TYPE.find(config)?.groupValues?.get(1)
+        DebugLog.log("juicy", "host=$host url=$url type=$type")
         return listOf(
             StreamSource(
                 url = url,
@@ -202,8 +209,15 @@ class MirrorClient(private val http: OkHttpClient) {
                 "https://$host/api/public/resolve?file1=$code&host=$host",
                 extraHeaders = mapOf("X-Forwarded-Host" to host),
             )
+        }.onFailure {
+            DebugLog.log("p2p", "gagal host=$host code=$code: ${it.message}")
         }.getOrNull() ?: return null
-        val url = json(raw).str("url") ?: return null
+        val url = json(raw).str("url")
+        if (url == null) {
+            DebugLog.log("p2p", "tanpa url host=$host code=$code body=${raw.take(200)}")
+            return null
+        }
+        DebugLog.log("p2p", "ok host=$host code=$code url=$url")
         return listOf(
             StreamSource(
                 url = url,
@@ -219,41 +233,41 @@ class MirrorClient(private val http: OkHttpClient) {
         // Byse rejects its API unless the call carries same-origin fetch metadata, then wants a
         // device attestation (P-256 challenge signature + browser fingerprint) before playback.
         val fingerprint = attestByse(api, referer)
-        val captcha = json(
-            postJson(
-                "$api/api/videos/$code/embed/captcha",
-                mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
-                referer,
-            ),
+        val captchaRaw = postJson(
+            "$api/api/videos/$code/embed/captcha",
+            mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
+            referer,
         )
+        val captcha = json(captchaRaw)
         val nonce = captcha.str("pow_nonce") ?: throw IOException("captcha: no nonce")
         val difficulty = intOf(captcha["pow_difficulty"]) ?: 0
         val powToken = captcha.str("pow_token") ?: throw IOException("captcha: no token")
+        DebugLog.log("byse", "captcha code=$code difficulty=$difficulty nonce=${nonce.take(12)}")
         val solution = MirrorPow.solve(nonce, difficulty) ?: throw IOException("captcha: pow timed out")
-        val verified = json(
-            postJson(
-                "$api/api/videos/$code/embed/captcha/verify",
-                mapAdapter.toJson(
-                    mapOf(
-                        "pow_token" to powToken,
-                        "solution" to solution,
-                        "fingerprint" to fingerprint,
-                    ),
+        val verifyRaw = postJson(
+            "$api/api/videos/$code/embed/captcha/verify",
+            mapAdapter.toJson(
+                mapOf(
+                    "pow_token" to powToken,
+                    "solution" to solution,
+                    "fingerprint" to fingerprint,
                 ),
-                referer,
             ),
+            referer,
         )
+        val verified = json(verifyRaw)
         val token = verified.str("token") ?: throw IOException("captcha: rejected")
-        val playback = json(
-            postJson(
-                "$api/api/videos/$code/embed/playback",
-                mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
-                referer,
-                token,
-            ),
-        )["playback"] as? Map<*, *> ?: throw IOException("playback: empty")
+        DebugLog.log("byse", "verify code=$code status=${verified.str("status")} reason=${verified.str("reason")}")
+        val playbackRaw = postJson(
+            "$api/api/videos/$code/embed/playback",
+            mapAdapter.toJson(mapOf("fingerprint" to fingerprint)),
+            referer,
+            token,
+        )
+        val playback = json(playbackRaw)["playback"] as? Map<*, *> ?: throw IOException("playback: empty")
         val plain = decryptPlayback(playback.asStringMap())
         val sources = json(plain)["sources"] as? List<*> ?: return emptyList()
+        DebugLog.log("byse", "playback code=$code plain=${plain.take(400)}")
         return sources.mapNotNull { row ->
             val m = row as? Map<*, *> ?: return@mapNotNull null
             val url = m.str("url") ?: return@mapNotNull null
@@ -352,8 +366,12 @@ class MirrorClient(private val http: OkHttpClient) {
             }
             .build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
-            response.body?.string().orEmpty()
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                DebugLog.log("http", "GET $url -> ${response.code} ${body.take(300)}")
+                throw IOException("HTTP ${response.code} for $url: ${body.take(160)}")
+            }
+            body
         }
     }
 
@@ -422,6 +440,10 @@ class MirrorClient(private val http: OkHttpClient) {
         )
         val attested = json(postJson("$api/api/videos/access/attest", body, referer))
         val token = attested.str("token") ?: throw IOException("attest: no token")
+        DebugLog.log(
+            "byse",
+            "attest challenge=$challengeId confidence=${attested["confidence"]} viewer=${attested.str("viewer_id")}",
+        )
         return mapOf(
             "token" to token,
             "viewer_id" to attested.str("viewer_id").orEmpty(),
@@ -453,8 +475,12 @@ class MirrorClient(private val http: OkHttpClient) {
             .post(payload)
             .build()
         http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for $url")
-            response.body?.string().orEmpty()
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                DebugLog.log("http", "POST $url -> ${response.code} ${text.take(300)}")
+                throw IOException("HTTP ${response.code} for $url: ${text.take(160)}")
+            }
+            text
         }
     }
 
