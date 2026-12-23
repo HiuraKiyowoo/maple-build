@@ -171,11 +171,6 @@ fun Pill(
     }
 }
 
-@Composable
-fun LiveDot(modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
-}
-
 /** Corner radius of a poster badge tab: the top-start corner matches the card, the free corner stays rounded. */
 val CornerTabShape = RoundedCornerShape(topStart = 6.dp, bottomEnd = 9.dp)
 
@@ -269,8 +264,6 @@ fun PosterCard(
             when {
                 isNew -> NewBadge(cornerBadge)
                 anime.isOngoing -> CornerTab(cornerBadge, container = ImageScrim.copy(alpha = 0.82f), contentColor = Color.White) {
-                    LiveDot()
-                    Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.common_status_airing), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
@@ -484,13 +477,13 @@ fun ContinueWatchingCard(
     Column(
         modifier.width(240.dp)
             .pressScale(interaction)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(8.dp))
             .background(colors.surfaceContainerLow)
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(8.dp),
     ) {
         val thumb = rememberSharedKey(sharedOrigin?.let { sharedEpisodeKey(entry.episodeId, it) })
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(6.dp))) {
             NetImage(
                 entry.episodeThumbnail.ifBlank { entry.animeCover },
                 Modifier.fillMaxSize().sharedKey(thumb).clip(MaterialTheme.shapes.small),

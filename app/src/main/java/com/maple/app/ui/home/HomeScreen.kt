@@ -1,7 +1,6 @@
 package com.maple.app.ui.home
 
 import com.maple.app.R
-import com.maple.app.ui.components.LiveDot
 import com.maple.app.ui.components.ListCardShape
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -619,8 +618,6 @@ private fun WideCardRow(items: List<Anime>, onClick: (Anime) -> Unit) {
                                 .padding(start = 6.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LiveDot()
-                            Spacer(Modifier.width(4.dp))
                             Text(
                                 stringResource(R.string.common_status_airing),
                                 style = MaterialTheme.typography.labelSmall,
