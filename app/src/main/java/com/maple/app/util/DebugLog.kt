@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -78,6 +79,7 @@ object DebugLog {
         }.onFailure { Log.w("MapleDebug", "gagal menulis log: ${it.message}") }
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun writeMediaStore(context: Context, text: String) {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
