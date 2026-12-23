@@ -443,8 +443,9 @@ class MirrorClient(private val http: OkHttpClient) {
         private val BYSE_CODE = Regex("""/e/([A-Za-z0-9]+)""")
         private val MIRROR_BASE = Regex("\"mirror_base\"\\s*:\\s*\"([^\"]+)\"")
         private val M3U8 = Regex("""https?://[^"'\s\\]+\.m3u8[^"'\s\\]*""")
+        // Android's ICU regex rejects a bare "}" (the JVM accepts it), so it must be escaped.
         private val PACKED = Regex(
-            """eval\(function\(p,a,c,k,e,d\).*?}\('(.*?)',(\d+),(\d+),'(.*?)'\.split\('\|'\)""",
+            """eval\(function\(p,a,c,k,e,d\).*?\}\('(.*?)',(\d+),(\d+),'(.*?)'\.split\('\|'\)""",
             RegexOption.DOT_MATCHES_ALL,
         )
 
