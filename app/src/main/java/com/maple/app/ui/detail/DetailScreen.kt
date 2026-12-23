@@ -632,7 +632,7 @@ private fun Header(anime: Anime?, origin: String?, entryKey: String, linkBackdro
             verticalAlignment = Alignment.Bottom,
         ) {
             if (anime == null) {
-                SkeletonBox(Modifier.width(116.dp).aspectRatio(2f / 3f))
+                SkeletonBox(Modifier.width(116.dp).aspectRatio(2f / 3f), RoundedCornerShape(12.dp))
             } else {
                 NetImage(
                     anime.poster,
@@ -640,8 +640,8 @@ private fun Header(anime: Anime?, origin: String?, entryKey: String, linkBackdro
                         .width(116.dp)
                         .aspectRatio(2f / 3f)
                         .sharedKey(origin?.let { sharedPosterKey(anime.id, it) })
-                        .shadow(24.dp, MaterialTheme.shapes.medium)
-                        .clip(MaterialTheme.shapes.medium),
+                        .shadow(24.dp, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(12.dp)),
                     anime.title,
                 )
             }
