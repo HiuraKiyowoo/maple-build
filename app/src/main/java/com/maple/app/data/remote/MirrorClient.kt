@@ -16,8 +16,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
@@ -100,20 +102,18 @@ class MirrorClient(private val http: OkHttpClient) {
 
     /**
      * Older VidHide-style embeds ship a JW Player config inside a Dean Edwards packer
-     * (`eval(function(p,a,c,k,e,d)...`). Unpacking it exposes the HLS links; the relative one on the
-     * embed host is the freshest, the absolute CDN ones are backups.
+     * (`eval(function(p,a,c,k,e,d)...`). Unpacking it exposes the HLS links: hls3/hls2 are the real
+     * CDN playlists, while hls4 is sometimes a decoy playlist of ad images on tiktokcdn. Probe the
+     * candidates in preference order and skip anything that is not a real HLS playlist.
      */
-    private fun resolvePacked(embed: String, embedUrl: String): List<StreamSource>? {
+    private suspend fun resolvePacked(embed: String, embedUrl: String): List<StreamSource>? {
         val script = PACKED.find(embed)?.value ?: return null
         val unpacked = unpackPacked(script)
         val scheme = embedUrl.substringBefore("://", "https")
         val origin = "$scheme://" + embedUrl.substringAfter("://").substringBefore('/')
-        val url = listOf("hls4", "hls3", "hls2")
-            .mapNotNull { name -> Regex("""$name"\s*:\s*"([^"]+)"""").find(unpacked)?.groupValues?.get(1) }
-            .firstOrNull()
-            ?.let { if (it.startsWith("http")) it else origin + it }
-            ?: M3U8.find(unpacked)?.value
-            ?: return null
+        val candidates = packedStreamUrls(unpacked, origin)
+        if (candidates.isEmpty()) return null
+        val url = candidates.firstOrNull { looksLikeHls(it, embedUrl) } ?: candidates.first()
         return listOf(
             StreamSource(
                 url = url,
@@ -122,6 +122,43 @@ class MirrorClient(private val http: OkHttpClient) {
                 mime = "application/x-mpegURL",
             ),
         )
+    }
+
+    /** Lower-priority probe client so a dead CDN does not hold the player on the loading screen. */
+    private val probeHttp: OkHttpClient by lazy {
+        http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+    }
+
+    /** True when [url] serves an HLS master/variant with real segments, not a decoy image playlist. */
+    private suspend fun looksLikeHls(url: String, referer: String): Boolean = withContext(Dispatchers.IO) {
+        fun fetch(target: String): String? = runCatching {
+            val request = Request.Builder().url(target).header("Referer", referer).build()
+            probeHttp.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body ?: return@use null
+                val out = StringBuilder()
+                body.charStream().use { reader ->
+                    val buffer = CharArray(1024)
+                    while (out.length < 4096) {
+                        val n = reader.read(buffer, 0, minOf(buffer.size, 4096 - out.length))
+                        if (n < 0) break
+                        out.append(buffer, 0, n)
+                    }
+                }
+                out.toString()
+            }
+        }.getOrNull()
+
+        val master = fetch(url) ?: return@withContext false
+        if (!master.contains("#EXTM3U") || isDecoyPlaylist(master)) return@withContext false
+        val next = master.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+        if (next == null) return@withContext master.contains("#EXTINF")
+        val variantUrl = runCatching { URI(url).resolve(next).toString() }.getOrNull()
+            ?: return@withContext false
+        val variant = fetch(variantUrl) ?: return@withContext false
+        if (!variant.contains("#EXTM3U") || isDecoyPlaylist(variant)) return@withContext false
+        variant.lineSequence().any { it.trim().isNotEmpty() && !it.trim().startsWith("#") }
     }
 
     /**
@@ -399,6 +436,17 @@ class MirrorClient(private val http: OkHttpClient) {
 
         private const val BYSE_HOST = "bysezoxexe.com"
         private const val PACKED_MARKER = "eval(function(p,a,c,k,e,d)"
+
+        /** Real CDN playlists first; hls4 on this embed host is often a fake ad-image playlist. */
+        internal fun packedStreamUrls(unpacked: String, origin: String): List<String> {
+            val urls = listOf("hls3", "hls2", "hls4").mapNotNull { name ->
+                Regex("""$name"\s*:\s*"([^"]+)"""").find(unpacked)?.groupValues?.get(1)
+            }.map { if (it.startsWith("http")) it else origin + it }
+            return (urls + listOfNotNull(M3U8.find(unpacked)?.value)).distinct()
+        }
+
+        internal fun isDecoyPlaylist(playlist: String): Boolean =
+            playlist.contains("tiktokcdn.com/ad-site") || playlist.contains("//tiktokcdn.com/")
         private val JUICY_ALPHABET = "`%-+*$!_^="
         private const val JUICY_MARKER = "_juicycodes"
         private val JUICY_CALL = Regex("""_juicycodes\(([^)]*)\)""", RegexOption.DOT_MATCHES_ALL)

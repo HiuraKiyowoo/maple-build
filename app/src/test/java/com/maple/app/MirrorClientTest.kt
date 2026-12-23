@@ -141,6 +141,27 @@ class MirrorClientTest {
         assertEquals("""hello world("alert");""", MirrorClient.unpackPacked(packed))
     }
 
+    @Test
+    fun `packed stream urls prefer real cdn over hls4`() {
+        val unpacked = """var links={"hls4":"/stream/abc/master.m3u8","hls3":"https://cdn3.example/master.txt","hls2":"https://cdn2.example/master.m3u8?t=x"}"""
+        assertEquals(
+            listOf(
+                "https://cdn3.example/master.txt",
+                "https://cdn2.example/master.m3u8?t=x",
+                "https://morencius.com/stream/abc/master.m3u8",
+            ),
+            MirrorClient.packedStreamUrls(unpacked, "https://morencius.com"),
+        )
+    }
+
+    @Test
+    fun `decoy image playlist is detected`() {
+        val real = "#EXTM3U\n#EXTINF:10,\nhttps://cdn.example/seg-1.ts\n"
+        val decoy = "#EXTM3U\n#EXTINF:10,\nhttps://p16-ad-site-sign-sg.tiktokcdn.com/ad-site-i18n-sg/x.png\n"
+        assertFalse(MirrorClient.isDecoyPlaylist(real))
+        assertTrue(MirrorClient.isDecoyPlaylist(decoy))
+    }
+
     /** Inverse of [MirrorClient.decodeJuicy], so the decoder is checked against a known config. */
     private fun encodeJuicy(config: String, salt: String = "edk"): String {
         val alphabet = "`%-+*$!_^="
