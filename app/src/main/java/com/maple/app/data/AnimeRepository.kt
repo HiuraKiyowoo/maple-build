@@ -112,6 +112,12 @@ class AnimeRepository(
         remember(visible(items).distinctBy { it.id })
     }
 
+    /** Oppadrama catalogue by type: "Drama" for series, "Movie" for films. */
+    suspend fun oppadramaListing(type: String): Result<List<Anime>> = io {
+        val client = oppadrama ?: return@io emptyList()
+        remember(visible(client.listing(type)).distinctBy { it.id })
+    }
+
     /** Pool for "Judul Serupa": popular titles of this anime's most specific genres. */
     suspend fun similarCandidates(anime: Anime): Result<List<Anime>> = io {
         val series = anime.type.equals("Series", ignoreCase = true)

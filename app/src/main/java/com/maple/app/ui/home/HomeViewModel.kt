@@ -49,6 +49,12 @@ data class HomeFeed(
     val fresh: List<Anime> = emptyList(),
     /** Recommendations from the collection's genres; empty until there is something to learn from. */
     val forYou: List<Anime> = emptyList(),
+    /** Oppadrama drama/series listing. */
+    val oppaDrama: List<Anime> = emptyList(),
+    /** Oppadrama film listing. */
+    val oppaFilm: List<Anime> = emptyList(),
+    /** LK21 horror films. */
+    val horror: List<Anime> = emptyList(),
     val loading: Boolean = true,
     /** Pull-to-refresh in progress (its own indicator). */
     val refreshing: Boolean = false,
@@ -58,7 +64,8 @@ data class HomeFeed(
     val stale: Boolean = false,
     val error: UiText? = null,
 ) {
-    val hasData: Boolean get() = popular.isNotEmpty() || thisSeason.isNotEmpty() || latest.isNotEmpty()
+    val hasData: Boolean get() = popular.isNotEmpty() || thisSeason.isNotEmpty() || latest.isNotEmpty() ||
+        oppaDrama.isNotEmpty() || oppaFilm.isNotEmpty() || horror.isNotEmpty()
 }
 
 /** One row of the "Lanjutkan" shelf. */

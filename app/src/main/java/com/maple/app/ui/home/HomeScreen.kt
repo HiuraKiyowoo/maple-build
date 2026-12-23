@@ -1,41 +1,24 @@
 package com.maple.app.ui.home
 
-import com.maple.app.R
-import com.maple.app.ui.components.ListCardShape
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import com.maple.app.util.typeLabel
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.ui.res.stringResource
-import com.maple.app.ui.settings.rememberRestoreFlow
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material.icons.rounded.Restore
-import com.maple.app.ui.components.MapleSnackbarHost
-import com.maple.app.ui.components.IconWithTooltip
-import androidx.compose.foundation.layout.heightIn
-import com.maple.app.ui.components.LocalNavBarPadding
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -45,99 +28,76 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.maple.app.ui.theme.PlusJakarta
-import com.maple.app.ui.components.ImageScrim
-import com.maple.app.ui.components.Pill
-import com.maple.app.ui.components.TagChip
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.collect
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import com.maple.app.ui.motion.Motion
-import com.maple.app.ui.motion.sharedPosterKey
-import com.maple.app.ui.motion.sharedKey
-import com.maple.app.ui.motion.pressScale
-import com.maple.app.ui.motion.OpenAnime
+import com.maple.app.R
 import com.maple.app.data.Anime
+import com.maple.app.data.LatestRelease
 import com.maple.app.data.UpdateRepository
 import com.maple.app.data.local.WatchHistoryEntity
-import com.maple.app.ui.components.ContinueWatchingCard
 import com.maple.app.ui.components.ErrorState
+import com.maple.app.ui.components.IconWithTooltip
+import com.maple.app.ui.components.LocalNavBarPadding
+import com.maple.app.ui.components.MapleSnackbarHost
 import com.maple.app.ui.components.NetImage
 import com.maple.app.ui.components.RefreshHairline
-import com.maple.app.ui.components.PosterRow
-import com.maple.app.ui.components.SectionHeader
 import com.maple.app.ui.components.SkeletonBox
+import com.maple.app.ui.motion.Motion
+import com.maple.app.ui.motion.OpenAnime
+import com.maple.app.ui.settings.rememberRestoreFlow
+import com.maple.app.ui.theme.PlusJakarta
 import com.maple.app.util.mapleViewModel
-import kotlinx.coroutines.delay
+import com.maple.app.util.typeLabel
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeRoute(
@@ -201,7 +161,7 @@ fun HomeRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     state: HomeUiState,
@@ -225,173 +185,181 @@ private fun HomeScreen(
     listState: androidx.compose.foundation.lazy.LazyListState,
 ) {
     val feed = state.feed
+    val bg = MaterialTheme.colorScheme.background
     var showUpdateSheet by remember { mutableStateOf(false) }
 
-    // The bar turns tonal once the hero card has mostly slid underneath it.
-    val density = LocalDensity.current
-    val solidThresholdPx = with(density) {
-        (heroBleedHeightDp(density.fontScale, LocalConfiguration.current.screenHeightDp) * 0.55f).dp.toPx()
-    }
-    val solid by remember(solidThresholdPx) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > solidThresholdPx }
+    val heroHeight = (LocalConfiguration.current.screenHeightDp * 0.44f).coerceIn(330f, 430f).dp
+    val solid by remember {
+        derivedStateOf {
+            val i = listState.firstVisibleItemIndex
+            val o = listState.firstVisibleItemScrollOffset
+            i > 1 || (i == 1 && o > 64)
+        }
     }
 
-    PullToRefreshBox(isRefreshing = feed.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalNavBarPadding.current), modifier = Modifier.fillMaxSize()) {
-            item(key = "hero") {
-                val heroLoading = feed.loading && state.hero.isEmpty()
-                Crossfade(heroLoading, animationSpec = tween(Motion.Medium), label = "hero") { loading ->
-                    if (loading) {
-                        SkeletonBox(
-                            Modifier.fillMaxWidth().height(
-                                heroBleedHeightDp(LocalDensity.current.fontScale, LocalConfiguration.current.screenHeightDp).dp,
-                            ),
-                            shape = RoundedCornerShape(0.dp),
-                        )
-                    } else if (state.hero.isNotEmpty()) {
-                        HeroPager(state.hero, favoriteIds, onToggleFavorite) { onAnimeClick(it, "home-hero") }
-                    } else {
-                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars).height(72.dp))
+    val picks = remember(feed) {
+        (feed.fresh + feed.hot + feed.latest.map { it.anime } + feed.popular)
+            .distinctBy { it.id }
+            .take(4)
+    }
+    val top20 = remember(feed) { feed.popular.take(20) }
+    val latestSeries = remember(feed) { feed.latest.filter { it.anime.type.equals("Series", true) } }
+    val latestFilm = remember(feed) { feed.latest.filter { !it.anime.type.equals("Series", true) } }
+    val todayItems = remember(feed) { feed.today.ifEmpty { feed.thisSeason } }
+    val ongoing = remember(feed) { feed.thisSeason.ifEmpty { feed.today }.take(5) }
+
+    Box(Modifier.fillMaxSize()) {
+        // Fixed hero: stays put while the feed below scrolls up and covers it.
+        val heroAnime = state.hero.firstOrNull()
+        Crossfade(feed.loading && heroAnime == null, animationSpec = tween(Motion.Medium), label = "hero") { loading ->
+            if (loading) {
+                SkeletonBox(Modifier.fillMaxWidth().height(heroHeight), RoundedCornerShape(0.dp))
+            } else if (heroAnime != null) {
+                HomeHero(heroAnime, Modifier.fillMaxWidth().height(heroHeight)) { onAnimeClick(it, "home-hero") }
+            } else {
+                Spacer(Modifier.fillMaxWidth().height(heroHeight))
+            }
+        }
+
+        PullToRefreshBox(isRefreshing = feed.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(bottom = 24.dp + LocalNavBarPadding.current),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(key = "heroSpacer") { Spacer(Modifier.fillMaxWidth().height(heroHeight)) }
+                // The transparent leading edge makes a section fade in as it slides over the hero.
+                item(key = "fade") {
+                    Box(
+                        Modifier.fillMaxWidth().height(64.dp).background(
+                            Brush.verticalGradient(listOf(Color.Transparent, bg)),
+                        ),
+                    )
+                }
+
+                if (update != null) {
+                    item(key = "updateBanner") {
+                        FeedBlock { UpdateBanner(update, onClick = { showUpdateSheet = true }, onDismiss = onDismissUpdate) }
                     }
                 }
-            }
-
-            // Below the hero, not under the status bar where the edge-to-edge hero starts.
-            if (update != null) {
-                item(key = "updateBanner") {
-                    UpdateBanner(update, onClick = { showUpdateSheet = true }, onDismiss = onDismissUpdate)
+                if (showRestore) {
+                    item(key = "restoreBanner") { FeedBlock { RestoreBanner(onRestore, onDismissRestore) } }
                 }
-            }
+                if (state.updates.total > 0) {
+                    item(key = "updatesSummary") { FeedBlock { UpdatesSummary(state.updates) } }
+                }
+                if (feed.error != null && feed.popular.isEmpty()) {
+                    item(key = "error") { FeedBlock { ErrorState(feed.error, onRefresh) } }
+                }
 
-            if (showRestore) {
-                item(key = "restoreBanner") { RestoreBanner(onRestore, onDismissRestore) }
-            }
-
-            if (state.updates.total > 0) {
-                item(key = "updatesSummary") { UpdatesSummary(state.updates) }
-            }
-
-            if (feed.error != null && feed.popular.isEmpty()) {
-                item { ErrorState(feed.error, onRefresh) }
-            }
-
-            if (state.continueItems.isNotEmpty()) {
-                item(key = "cw") {
-                    Section(stringResource(R.string.browse_home_continue)) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                state.continueItems,
-                                key = { item -> "a-" + (item as HomeContinue.Anime).entry.episodeId },
-                            ) { item ->
-                                when (item) {
-                                    is HomeContinue.Anime -> ContinueWatchingCard(
-                                        item.entry,
-                                        onClick = { onContinue(item.entry) },
-                                        sharedOrigin = "home-cw",
-                                        onHide = { onHideContinue(item) },
-                                    )
-                                }
+                if (picks.isNotEmpty()) {
+                    item(key = "picks") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_picks), onSeeAll = { onExplore(null) }) {
+                                PicksGrid(picks) { onAnimeClick(it, "home-picks") }
+                            }
+                        }
+                    }
+                }
+                if (feed.hot.isNotEmpty()) {
+                    item(key = "hot") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_hot), onSeeAll = { onExplore(null) }) {
+                                WiseRow(feed.hot) { onAnimeClick(it, "home-hot") }
+                            }
+                        }
+                    }
+                }
+                if (top20.isNotEmpty()) {
+                    item(key = "top20") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_top20), onSeeAll = { onExplore(null) }) {
+                                Top20Row(top20) { onAnimeClick(it, "home-top20") }
+                            }
+                        }
+                    }
+                }
+                if (latestSeries.isNotEmpty()) {
+                    item(key = "latestSeries") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_ep_series), onSeeAll = { onSchedule() }) {
+                                ReleaseRow(latestSeries, badge = stringResource(R.string.common_new_upper)) { onAnimeClick(it, "home-latest-series") }
+                            }
+                        }
+                    }
+                }
+                if (latestFilm.isNotEmpty()) {
+                    item(key = "latestFilm") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_ep_film), onSeeAll = { onExplore(null) }) {
+                                ReleaseRow(latestFilm, badge = stringResource(R.string.common_new_upper)) { onAnimeClick(it, "home-latest-film") }
+                            }
+                        }
+                    }
+                }
+                if (todayItems.isNotEmpty()) {
+                    item(key = "today") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_today), onSeeAll = { onSchedule() }) {
+                                TodayRow(todayItems) { onAnimeClick(it, "home-today") }
+                            }
+                        }
+                    }
+                }
+                if (feed.fresh.isNotEmpty()) {
+                    item(key = "fresh") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_new_added), onSeeAll = { onExplore(null) }) {
+                                FreshRow(feed.fresh) { onAnimeClick(it, "home-fresh") }
+                            }
+                        }
+                    }
+                }
+                if (ongoing.isNotEmpty()) {
+                    item(key = "ongoing") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_airing), onSeeAll = { onSchedule() }) {
+                                FeatureGrid(ongoing, badge = stringResource(R.string.common_status_airing)) { onAnimeClick(it, "home-ongoing") }
+                            }
+                        }
+                    }
+                }
+                if (feed.oppaDrama.isNotEmpty()) {
+                    item(key = "oppaDrama") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_oppa_drama)) {
+                                FeatureRow(feed.oppaDrama) { onAnimeClick(it, "home-oppa-drama") }
+                            }
+                        }
+                    }
+                }
+                if (feed.oppaFilm.isNotEmpty()) {
+                    item(key = "oppaFilm") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_oppa_film)) {
+                                FeatureRow(feed.oppaFilm) { onAnimeClick(it, "home-oppa-film") }
+                            }
+                        }
+                    }
+                }
+                if (feed.horror.isNotEmpty()) {
+                    item(key = "horror") {
+                        FeedBlock {
+                            HomeSection(stringResource(R.string.browse_home_horror), onSeeAll = { onExplore("Horror") }) {
+                                FeatureGrid(feed.horror, badge = stringResource(R.string.browse_home_horror)) { onAnimeClick(it, "home-horror") }
                             }
                         }
                     }
                 }
             }
 
-            if (state.collectionLatest.isNotEmpty()) {
-                item(key = "collectionLatest") {
-                    Section(stringResource(R.string.ux_collection_updates)) {
-                        PosterRow(
-                            state.collectionLatest.map { it.anime },
-                            loading = false,
-                            onClick = { onAnimeClick(it, "home-collection") },
-                            origin = "home-collection",
-                            caption = { a -> state.collectionLatest.firstOrNull { it.anime.id == a.id }?.episodeLabel },
-                        )
-                    }
-                }
-            }
-
-            if (feed.loading || feed.latest.isNotEmpty()) {
-                item(key = "latest") {
-                    Section(stringResource(R.string.browse_home_latest)) {
-                        val releases = remember(feed.latest) { feed.latest.associateBy { it.anime.id } }
-                        val res = LocalContext.current.resources
-                        PosterRow(feed.latest.map { it.anime }, feed.loading, { onAnimeClick(it, "home-latest") }, origin = "home-latest", isNew = { true }, caption = { a ->
-                            releases[a.id]?.let { r ->
-                                val detail = r.episodeLabel.trim().ifBlank { a.displayYear }
-                                listOf(typeLabel(res, a.type), detail)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" · ")
-                                    .ifBlank { null }
-                            }
-                        })
-                    }
-                }
-            }
-
-            if (feed.hot.isNotEmpty()) {
-                item(key = "hot") {
-                    Section(
-                        stringResource(R.string.browse_home_hot),
-                        subtitle = stringResource(R.string.browse_home_hot_subtitle),
-                    ) {
-                        WideCardRow(feed.hot) { onAnimeClick(it, "home-hot") }
-                    }
-                }
-            }
-
-            if (feed.forYou.isNotEmpty()) {
-                item(key = "forYou") {
-                    Section(
-                        stringResource(R.string.browse_home_for_you),
-                        subtitle = stringResource(R.string.browse_home_for_you_subtitle),
-                    ) {
-                        WideCardRow(feed.forYou) { onAnimeClick(it, "home-for-you") }
-                    }
-                }
-            }
-
-            if (feed.loading || feed.thisSeason.isNotEmpty()) {
-                item(key = "season") {
-                    Section(
-                        stringResource(R.string.browse_home_airing),
-                        subtitle = stringResource(R.string.browse_home_airing_subtitle),
-                        onSeeAll = onSchedule,
-                    ) {
-                        PosterRow(
-                            feed.thisSeason, feed.loading, { onAnimeClick(it, "home-season") },
-                            origin = "home-season", caption = { a ->
-                                a.genres.take(2).joinToString(" · ")
-                                    .ifBlank { ratingLabel(a.rating) }
-                                    .ifBlank { a.displayYear }
-                                    .ifBlank { null }
-                            },
-                        )
-                    }
-                }
-            }
-
-            item(key = "popular") {
-                Section(stringResource(R.string.common_sort_popular), subtitle = stringResource(R.string.browse_home_popular_subtitle), onSeeAll = { onExplore(null) }) {
-                    val top = feed.popular.take(10)
-                    if (top.isEmpty()) {
-                        PosterRow(top, feed.loading, { onAnimeClick(it, "home-popular") })
-                    } else {
-                        RankedRow(top, { onAnimeClick(it, "home-popular") }, origin = "home-popular")
-                    }
-                }
-            }
+            HomeTopBar(
+                solid = solid,
+                syncing = feed.syncing,
+                onSearch = onSearch,
+                onSettings = onSettings,
+            )
         }
-
-        HomeTopBar(
-            solid = solid,
-            syncing = feed.syncing,
-            onSearch = onSearch,
-            onSettings = onSettings,
-        )
     }
 
     if (showUpdateSheet && update != null) {
@@ -399,7 +367,443 @@ private fun HomeScreen(
     }
 }
 
-/** Status bar + the floating top bar (56dp) + 8dp of breathing room above the hero card. */
+@Composable
+private fun FeedBlock(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { content() }
+}
+
+/** Hero matches the preview: poster centred over a blurred copy, gradient scrim, badge + title + meta. */
+@Composable
+private fun HomeHero(anime: Anime, modifier: Modifier = Modifier, onClick: (Anime) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val res = LocalContext.current.resources
+    val art = anime.poster.ifBlank { anime.cover }
+    Box(modifier.clickable { onClick(anime) }) {
+        NetImage(art, Modifier.fillMaxSize().blur(18.dp, BlurredEdgeTreatment.Unbounded), null)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
+        NetImage(art, Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.Center), anime.title)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    0f to colors.background.copy(alpha = 0.92f),
+                    0.52f to colors.background.copy(alpha = 0.16f),
+                    1f to colors.background.copy(alpha = 0.52f),
+                ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to colors.background.copy(alpha = 0.68f),
+                    0.30f to Color.Transparent,
+                    0.66f to colors.background.copy(alpha = 0.10f),
+                    1f to colors.background,
+                ),
+            ),
+        )
+        Column(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+        ) {
+            val badge = anime.genres.firstOrNull()?.takeIf { it.isNotBlank() }
+                ?: typeLabel(res, anime.type).takeIf { it.isNotBlank() }
+            if (badge != null) {
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(colors.primary)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Text(
+                anime.title,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOf(
+                anime.displayYear,
+                typeLabel(res, anime.type),
+                if (anime.isOngoing) stringResource(R.string.common_status_airing) else null,
+                if (anime.rating > 0.0) "★ " + String.format(java.util.Locale.US, "%.1f", anime.rating) else null,
+            ).filter { !it.isNullOrBlank() }.joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSection(
+    title: String,
+    onSeeAll: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onSeeAll != null) {
+                Text(
+                    stringResource(R.string.browse_home_see_all),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSeeAll() }.padding(4.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        content()
+    }
+}
+
+private val CardShape = RoundedCornerShape(3.dp)
+
+@Composable
+private fun Badge(text: String, modifier: Modifier = Modifier, rounded: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        fontWeight = FontWeight.ExtraBold,
+        color = colors.onPrimary,
+        maxLines = 1,
+        modifier = modifier
+            .clip(if (rounded) RoundedCornerShape(3.dp) else RoundedCornerShape(bottomEnd = 4.dp))
+            .background(colors.primary)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+/** Landscape artwork card used across the home shelves. */
+@Composable
+private fun LandscapeCard(
+    anime: Anime,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    aspect: Float = 16f / 10.8f,
+    titleSize: Int = 16,
+    badge: String? = null,
+    cat: String? = null,
+    ep: String? = null,
+    rank: String? = null,
+) {
+    val res = LocalContext.current.resources
+    val colors = MaterialTheme.colorScheme
+    val catText = cat ?: run {
+        val g = anime.genres.firstOrNull()
+        if (!g.isNullOrBlank()) g else typeLabel(res, anime.type)
+    }
+    val epText = ep ?: listOf(anime.displayYear, anime.duration).firstOrNull { it.isNotBlank() }.orEmpty()
+    Column(modifier.clickable { onClick() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(CardShape).background(colors.surfaceContainerHigh)) {
+            NetImage(anime.cover.ifBlank { anime.poster }, Modifier.fillMaxSize(), anime.title)
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.18f),
+                        0.5f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.86f),
+                    ),
+                ),
+            )
+            if (rank != null) {
+                Badge(rank, Modifier.align(Alignment.TopStart).padding(7.dp), rounded = true)
+            } else if (!badge.isNullOrBlank()) {
+                Badge(badge, Modifier.align(Alignment.TopStart))
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 9.dp, vertical = 7.dp)) {
+                if (catText.isNotBlank()) {
+                    Text(
+                        catText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (epText.isNotBlank()) {
+                    Text(
+                        epText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            anime.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = titleSize.sp),
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PicksGrid(items: List<Anime>, onClick: (Anime) -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { anime ->
+                    LandscapeCard(
+                        anime,
+                        onClick = { onClick(anime) },
+                        modifier = Modifier.weight(1f),
+                        aspect = 16f / 9.6f,
+                        titleSize = 15,
+                        badge = stringResource(R.string.browse_home_picks),
+                    )
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WiseRow(items: List<Anime>, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.84f).dp
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items, key = { it.id }) { anime ->
+            LandscapeCard(
+                anime,
+                onClick = { onClick(anime) },
+                modifier = Modifier.width(w),
+                aspect = 16f / 9f,
+                titleSize = 17,
+                badge = stringResource(R.string.browse_home_hot),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Top20Row(items: List<Anime>, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        itemsIndexed(items, key = { _, a -> a.id }) { index, anime ->
+            LandscapeCard(
+                anime,
+                onClick = { onClick(anime) },
+                modifier = Modifier.width(w),
+                aspect = 16f / 10.8f,
+                titleSize = 17,
+                rank = "No. ${index + 1}",
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseRow(items: List<LatestRelease>, badge: String, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items, key = { it.anime.id }) { release ->
+            val a = release.anime
+            LandscapeCard(
+                a,
+                onClick = { onClick(a) },
+                modifier = Modifier.width(w),
+                aspect = 16f / 10.8f,
+                titleSize = 17,
+                badge = badge,
+                cat = a.genres.firstOrNull()?.takeIf { it.isNotBlank() } ?: typeLabel(LocalContext.current.resources, a.type),
+                ep = release.episodeLabel.ifBlank { a.displayYear },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FreshRow(items: List<Anime>, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items, key = { it.id }) { anime ->
+            LandscapeCard(
+                anime,
+                onClick = { onClick(anime) },
+                modifier = Modifier.width(w),
+                aspect = 16f / 10.8f,
+                titleSize = 17,
+                badge = stringResource(R.string.browse_home_new_added),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeatureRow(items: List<Anime>, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items, key = { it.id }) { anime ->
+            LandscapeCard(
+                anime,
+                onClick = { onClick(anime) },
+                modifier = Modifier.width(w),
+                aspect = 16f / 10.8f,
+                titleSize = 17,
+                cat = anime.genres.firstOrNull()?.takeIf { it.isNotBlank() } ?: typeLabel(LocalContext.current.resources, anime.type),
+                ep = anime.displayYear.ifBlank { anime.status },
+            )
+        }
+    }
+}
+
+/** Brand tile + portrait cards, like Viu's "Liburan bareng tvN Movies". */
+@Composable
+private fun TodayRow(items: List<Anime>, onClick: (Anime) -> Unit) {
+    val w = (LocalConfiguration.current.screenWidthDp * 0.355f).dp
+    val colors = MaterialTheme.colorScheme
+    val res = LocalContext.current.resources
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "brand-tile") {
+            Column(
+                Modifier.width(w).aspectRatio(4f / 4.95f).clip(CardShape)
+                    .background(Brush.linearGradient(listOf(colors.primary, colors.tertiary))),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "maple",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onPrimary,
+                    letterSpacing = (-0.03).em,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.browse_home_today).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.2.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = colors.onPrimary.copy(alpha = 0.75f),
+                )
+            }
+        }
+        items(items, key = { it.id }) { anime ->
+            Column(Modifier.width(w).clickable { onClick(anime) }) {
+                Box(Modifier.fillMaxWidth().aspectRatio(4f / 4.95f).clip(CardShape).background(colors.surfaceContainerHigh)) {
+                    NetImage(anime.poster.ifBlank { anime.cover }, Modifier.fillMaxSize(), anime.title)
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = 0.12f),
+                                0.55f to Color.Transparent,
+                                1f to Color.Black.copy(alpha = 0.80f),
+                            ),
+                        ),
+                    )
+                    Badge(
+                        if (anime.isOngoing) stringResource(R.string.common_status_airing) else stringResource(R.string.browse_home_today),
+                        Modifier.align(Alignment.TopStart),
+                    )
+                    Column(Modifier.align(Alignment.BottomStart).padding(7.dp)) {
+                        val g = anime.genres.firstOrNull()?.takeIf { it.isNotBlank() } ?: typeLabel(res, anime.type)
+                        if (g.isNotBlank()) {
+                            Text(g, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            anime.displayYear.ifBlank { anime.status },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    anime.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** One big landscape card on top, then a 2x2 grid of smaller cards. */
+@Composable
+private fun FeatureGrid(items: List<Anime>, badge: String, onClick: (Anime) -> Unit) {
+    val first = items.firstOrNull() ?: return
+    val minis = items.drop(1).take(4)
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        LandscapeCard(
+            first,
+            onClick = { onClick(first) },
+            modifier = Modifier.fillMaxWidth(),
+            aspect = 16f / 9.4f,
+            titleSize = 17,
+            badge = badge,
+        )
+        if (minis.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                minis.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { anime ->
+                            LandscapeCard(
+                                anime,
+                                onClick = { onClick(anime) },
+                                modifier = Modifier.weight(1f),
+                                aspect = 16f / 10.2f,
+                                titleSize = 13,
+                                badge = badge,
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Tonal update banner: a primaryContainer card, whole card taps through to the release notes. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -410,7 +814,7 @@ private fun UpdateBanner(info: UpdateRepository.UpdateInfo, onClick: () -> Unit,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp),
+        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -438,7 +842,7 @@ private fun UpdatesSummary(updates: HomeUpdates) {
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp),
+        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -460,7 +864,7 @@ private fun RestoreBanner(onRestore: () -> Unit, onDismiss: () -> Unit) {
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 20.dp).padding(top = 16.dp),
+        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 14.dp),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -530,25 +934,10 @@ private fun UpdateSheet(info: UpdateRepository.UpdateInfo, install: HomeViewMode
     }
 }
 
-/** One feed section: emphasized shared header, 20dp rhythm between sections, 12dp down to the row. */
-@Composable
-private fun Section(
-    title: String,
-    subtitle: String? = null,
-    onSeeAll: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(Modifier.padding(top = 20.dp)) {
-        SectionHeader(title, subtitle = subtitle, onSeeAll = onSeeAll)
-        Spacer(Modifier.height(12.dp))
-        content()
-    }
-}
-
 /** Floating M3 top bar: transparent over the surface at rest, tonal surfaceContainer once scrolled. */
 @Composable
 fun HomeTopBar(solid: Boolean, syncing: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) {
-    val bg by animateColorAsState(
+    val bg by androidx.compose.animation.animateColorAsState(
         if (solid) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
         tween(Motion.Medium, easing = Motion.Emphasized),
         label = "topbarBg",
@@ -570,358 +959,11 @@ fun HomeTopBar(solid: Boolean, syncing: Boolean, onSearch: () -> Unit, onSetting
     }
 }
 
-/** "★ 7.5" when the title has a rating, blank otherwise. */
-private fun ratingLabel(rating: Double): String =
-    if (rating > 0.0) "★ " + String.format(java.util.Locale.US, "%.1f", rating) else ""
-
 @Composable
 fun Wordmark(onDark: Boolean = false) {
     val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, letterSpacing = (-0.03).em)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // Nama aplikasi. Dulu dua potong "lembut"+"stream" (warna aksen + warna teks); sekarang satu kata
-        // dengan potongan pertama beraksen supaya gaya dua-warna itu tetap terasa.
         Text("Ma", style = style, color = MaterialTheme.colorScheme.primary)
         Text("ple", style = style, color = if (onDark) Color.White else MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-
-
-@Composable
-private fun WideCardRow(items: List<Anime>, onClick: (Anime) -> Unit) {
-    val res = LocalContext.current.resources
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(items, key = { it.id }) { anime ->
-            Column(
-                Modifier
-                    .width(300.dp)
-                    .clickable { onClick(anime) }
-                    .semantics(mergeDescendants = true) { contentDescription = anime.title },
-            ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(ListCardShape)) {
-                    NetImage(anime.cover.ifBlank { anime.poster }, Modifier.fillMaxSize(), null)
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(0.55f to Color.Transparent, 1f to ImageScrim.copy(alpha = 0.55f)),
-                        ),
-                    )
-                    if (anime.isOngoing) {
-                        Row(
-                            Modifier
-                                .align(Alignment.TopStart)
-                                .padding(7.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(ImageScrim.copy(alpha = 0.78f))
-                                .padding(start = 6.dp, end = 7.dp, top = 3.dp, bottom = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.common_status_airing),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                            )
-                        }
-                    }
-                }
-                // Fixed row height: the 126.dp poster is centred on the banner's bottom edge (half in,
-                // half out) via offset, which does not change layout size, so the row stays compact.
-                Row(Modifier.fillMaxWidth().height(78.dp)) {
-                    NetImage(
-                        anime.poster,
-                        Modifier
-                            .padding(start = 10.dp)
-                            .offset(y = (-63).dp)
-                            .width(84.dp)
-                            .aspectRatio(2f / 3f)
-                            .clip(ListCardShape),
-                        null,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.padding(top = 8.dp, end = 4.dp)) {
-                        val meta = listOf(typeLabel(res, anime.type), anime.year, ratingLabel(anime.rating))
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                meta,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            anime.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Featured hero: the artwork runs edge to edge behind the status bar, a scrim carries the
- * title and actions, and the page colour takes over at the bottom so it melts into the feed.
- * Auto-advances every 6s; the dots double as the position indicator.
- */
-@Composable
-fun HeroPager(items: List<Anime>, favoriteIds: Set<String>, onToggleFavorite: (Anime) -> Unit, onOpen: (Anime) -> Unit) {
-    val pager = rememberPagerState { items.size }
-    LaunchedEffect(pager, items.size) {
-        while (items.size > 1) {
-            delay(6_000)
-            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size)
-        }
-    }
-    val screenHeight = LocalConfiguration.current.screenHeightDp
-    val height = heroBleedHeightDp(LocalDensity.current.fontScale, screenHeight).dp
-    Box(Modifier.fillMaxWidth().height(height)) {
-        HorizontalPager(
-            state = pager,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
-        ) { page ->
-            HeroSlide(
-                anime = items[page],
-                page = page,
-                pageCount = items.size,
-                currentPage = pager.currentPage,
-                favorite = items[page].id in favoriteIds,
-                onToggleFavorite = onToggleFavorite,
-                onOpen = onOpen,
-            )
-        }
-    }
-}
-
-/**
- * One hero page. The artwork is the backdrop itself — no inset card, no separate poster — so the
- * top of Beranda reads as a poster wall rather than a carousel of tiles.
- */
-@Composable
-private fun HeroSlide(
-    anime: Anime,
-    page: Int,
-    pageCount: Int,
-    currentPage: Int,
-    favorite: Boolean,
-    onToggleFavorite: (Anime) -> Unit,
-    onOpen: (Anime) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val press = remember { MutableInteractionSource() }
-    val res = LocalContext.current.resources
-    // The hero box is tall (≈0.73), so the 2:3 portrait poster fills it almost exactly and keeps much
-    // more of the artwork than the 16:9 cover, which the crop turns into a blurry close-up. The cover
-    // is only the fallback for titles the backend ships without a portrait poster.
-    val heroArt = anime.poster.ifBlank { anime.cover }
-    Box(Modifier.fillMaxSize()) {
-        NetImage(
-            heroArt,
-            Modifier
-                .fillMaxSize()
-                .pressScale(press)
-                // No shared key: the hero shows the portrait poster, the detail header shows the wide
-                // cover — morphing one into the other reads as the artwork changing, not moving.
-                .clickable(interactionSource = press, indication = null) { onOpen(anime) },
-            anime.title,
-        )
-        // Dark enough at the top for the status bar and the floating top bar, dark behind the
-        // text in BOTH themes (white type over artwork), then the page colour at the very bottom.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.42f),
-                    0.26f to Color.Transparent,
-                    0.52f to ImageScrim.copy(alpha = 0.55f),
-                    0.84f to ImageScrim.copy(alpha = 0.94f),
-                    1f to colors.background,
-                ),
-            ),
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 14.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Pill(
-                    stringResource(R.string.browse_hero_rank, page + 1),
-                    container = colors.primary,
-                    content = colors.onPrimary,
-                )
-                val kind = listOf(
-                    anime.type.takeIf { it.isNotBlank() }?.let { typeLabel(res, it) }.orEmpty(),
-                    anime.displayYear,
-                    ratingLabel(anime.rating),
-                ).filter { it.isNotBlank() }.joinToString(" · ")
-                if (kind.isNotBlank()) {
-                    Pill(kind, container = Color.White.copy(alpha = 0.18f), content = Color.White)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                anime.title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val heroDetail = anime.genres.take(3).joinToString(" · ")
-                .ifBlank { anime.duration }
-                .ifBlank { anime.synopsis }
-            if (heroDetail.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    heroDetail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.86f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { onOpen(anime) },
-                    modifier = Modifier.weight(1f).heightIn(min = 50.dp),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.browse_watch), style = MaterialTheme.typography.labelLarge)
-                }
-                Spacer(Modifier.width(8.dp))
-                // Kept from the old card: the hero is the fastest way to save a title.
-                FilledTonalIconButton(
-                    onClick = { onToggleFavorite(anime) },
-                    modifier = Modifier.size(50.dp),
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color.White.copy(alpha = if (favorite) 0.30f else 0.16f),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(
-                        if (favorite) Icons.Rounded.Check else Icons.Rounded.Add,
-                        if (favorite) stringResource(R.string.browse_remove_from_library)
-                        else stringResource(R.string.browse_add_to_library),
-                    )
-                }
-            }
-            if (pageCount > 1) {
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    repeat(pageCount) { i ->
-                        val selected = currentPage == i
-                        val w by animateDpAsState(
-                            if (selected) 20.dp else 6.dp,
-                            spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-                            label = "dot",
-                        )
-                        Box(
-                            Modifier
-                                .height(6.dp)
-                                .width(w)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) colors.primary
-                                    else Color.White.copy(alpha = 0.35f),
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Top-10 row: big outlined rank numbers peeking out from behind each poster. */
-@Composable
-private fun RankedRow(items: List<Anime>, onClick: (Anime) -> Unit, origin: String) {
-    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        val res = LocalContext.current.resources
-        items.forEachIndexed { index, anime ->
-            val press = remember { MutableInteractionSource() }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressScale(press)
-                    .clip(ListCardShape)
-                    .clickable(interactionSource = press, indication = LocalIndication.current) { onClick(anime) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "${index + 1}",
-                    style = TextStyle(
-                        fontFamily = PlusJakarta,
-                        fontSize = 26.sp,
-                        lineHeight = 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.04).em,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.width(30.dp),
-                )
-                NetImage(
-                    anime.poster,
-                    Modifier
-                        .width(58.dp)
-                        .height(84.dp)
-                        .sharedKey(sharedPosterKey(anime.id, origin))
-                        .clip(ListCardShape),
-                    anime.title,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        anime.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val meta = listOfNotNull(
-                        typeLabel(res, anime.type).takeIf { it.isNotBlank() },
-                        anime.displayYear.takeIf { it.isNotBlank() },
-                        ratingLabel(anime.rating).takeIf { it.isNotBlank() },
-                        if (anime.isOngoing) stringResource(R.string.common_status_airing) else null,
-                    ).joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    if (anime.genres.isNotEmpty()) {
-                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            anime.genres.take(2).forEach { g -> TagChip(g, onClick = { onClick(anime) }, compact = true) }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

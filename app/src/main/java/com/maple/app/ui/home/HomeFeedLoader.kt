@@ -21,9 +21,13 @@ data class FeedResult(
     val latest: List<LatestRelease>?,
     val hot: List<Anime>? = null,
     val fresh: List<Anime>? = null,
+    val oppaDrama: List<Anime> = emptyList(),
+    val oppaFilm: List<Anime> = emptyList(),
+    val horror: List<Anime> = emptyList(),
     val error: Throwable?,
 ) {
-    val hasData: Boolean get() = !popular.isNullOrEmpty() || season.isNotEmpty() || !latest.isNullOrEmpty()
+    val hasData: Boolean get() = !popular.isNullOrEmpty() || season.isNotEmpty() || !latest.isNullOrEmpty() ||
+        oppaDrama.isNotEmpty() || oppaFilm.isNotEmpty() || horror.isNotEmpty()
 }
 
 class HomeFeedLoader(private val anime: AnimeRepository, private val today: Day) {
@@ -32,6 +36,9 @@ class HomeFeedLoader(private val anime: AnimeRepository, private val today: Day)
         val popularJob = async { anime.explore(page = 0, sort = SortOrder.POPULAR, cacheOnly = cacheOnly) }
         val latestJob = async { anime.latestReleases(LATEST_LIMIT, cacheOnly = cacheOnly) }
         val picksJob = async { anime.homePicks(cacheOnly = cacheOnly) }
+        val oppaDramaJob = async { anime.oppadramaListing("Drama") }
+        val oppaFilmJob = async { anime.oppadramaListing("Movie") }
+        val horrorJob = async { anime.explore(page = 0, genre = "Horror", cacheOnly = cacheOnly) }
         // Every day's schedule together approximates "currently airing this season".
         val dayJobs = Day.entries.map { day -> day to async { anime.schedule(day.apiValue, cacheOnly = cacheOnly) } }
 
@@ -40,19 +47,23 @@ class HomeFeedLoader(private val anime: AnimeRepository, private val today: Day)
         val season = days.flatMap { it.second.getOrDefault(emptyList()) }
             .distinctBy { it.id }
             .sortedByDescending { it.views }
+        val picks = picksJob.await().getOrNull()
         FeedResult(
             popular = popular.getOrNull(),
             today = days.first { it.first == today }.second.getOrDefault(emptyList()),
             season = season,
             latest = latestJob.await().getOrNull(),
-            hot = picksJob.await().getOrNull()?.hot,
-            fresh = picksJob.await().getOrNull()?.fresh,
+            hot = picks?.hot,
+            fresh = picks?.fresh,
+            oppaDrama = oppaDramaJob.await().getOrDefault(emptyList()),
+            oppaFilm = oppaFilmJob.await().getOrDefault(emptyList()),
+            horror = horrorJob.await().getOrNull().orEmpty(),
             error = popular.exceptionOrNull()?.takeIf { season.isEmpty() },
         )
     }
 
     private companion object {
-        const val LATEST_LIMIT = 20
+        const val LATEST_LIMIT = 40
     }
 }
 
@@ -76,6 +87,9 @@ fun HomeFeed.reduce(
         latest = result.latest.orEmpty(),
         hot = result.hot.orEmpty(),
         fresh = result.fresh.orEmpty(),
+        oppaDrama = result.oppaDrama,
+        oppaFilm = result.oppaFilm,
+        horror = result.horror,
         loading = false,
         syncing = true,
         stale = true,
@@ -87,6 +101,9 @@ fun HomeFeed.reduce(
         latest = result.latest ?: latest,
         hot = result.hot ?: hot,
         fresh = result.fresh ?: fresh,
+        oppaDrama = result.oppaDrama.ifEmpty { oppaDrama },
+        oppaFilm = result.oppaFilm.ifEmpty { oppaFilm },
+        horror = result.horror.ifEmpty { horror },
         loading = false,
         stale = servedFromCache,
     )

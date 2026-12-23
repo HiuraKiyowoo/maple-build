@@ -311,11 +311,6 @@ class DetailViewModel(
         }
     }
 
-    fun setPersonal(rating: Int, note: String) = viewModelScope.launch {
-        library.setPersonal("ANIME", animeId, rating, note)
-        say(R.string.ux_personal_saved)
-    }
-
     fun markEpisode(episode: Episode, watched: Boolean) {
         val anime = _state.value.anime ?: return
         viewModelScope.launch {

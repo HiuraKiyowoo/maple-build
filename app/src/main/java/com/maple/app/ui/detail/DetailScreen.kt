@@ -109,8 +109,6 @@ import com.maple.app.util.statusLabel
 import com.maple.app.util.remainingLabel
 import com.maple.app.ui.components.NewBadge
 import com.maple.app.ui.components.TagChip
-import com.maple.app.ui.components.liquidGlass
-import com.maple.app.ui.components.supportsGlass
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -118,7 +116,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -161,7 +158,6 @@ import com.maple.app.data.notify.notificationAccess
 import com.maple.app.data.notify.openNotificationSettings
 import com.maple.app.ui.components.ErrorState
 import com.maple.app.ui.components.AddToListDialog
-import com.maple.app.ui.components.PersonalRatingNoteCard
 import com.maple.app.ui.components.NetImage
 import com.maple.app.ui.components.PosterRow
 import com.maple.app.ui.components.SectionHeader
@@ -330,16 +326,8 @@ private fun DetailScreen(
                 ) {
                     val target: Episode? = resume?.let { Episode(it.episodeId, it.episodeNumber, it.episodeTitle, it.episodeThumbnail) }
                         ?: state.firstEpisode
-                    // Android 12+ gets the liquid-glass surface; older phones keep the solid primary
-                    // button and the outlined circles exactly as they are today.
                     val actionShape = RoundedCornerShape(14.dp)
-                    val glassSurface = if (supportsGlass) Modifier.liquidGlass(actionShape, tint = MaterialTheme.colorScheme.primary) else Modifier
-                    val chipEdge = if (supportsGlass) glassSurface else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, actionShape)
-                    val chipColors = if (supportsGlass) {
-                        IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.Transparent)
-                    } else {
-                        IconButtonDefaults.filledTonalIconButtonColors()
-                    }
+                    val chipColors = IconButtonDefaults.filledTonalIconButtonColors()
                     Button(
                         // The header backdrop flies into the video area.
                         onClick = {
@@ -350,21 +338,12 @@ private fun DetailScreen(
                         enabled = anime != null && target != null,
                         shape = actionShape,
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        colors = if (supportsGlass) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                disabledContainerColor = Color.Transparent,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            tint?.let { t ->
-                                val container = lighten(t.toArgb())
-                                ButtonDefaults.buttonColors(containerColor = Color(container), contentColor = Color(onColorFor(container)))
-                            } ?: ButtonDefaults.buttonColors()
-                        },
+                        colors = tint?.let { t ->
+                            val container = lighten(t.toArgb())
+                            ButtonDefaults.buttonColors(containerColor = Color(container), contentColor = Color(onColorFor(container)))
+                        } ?: ButtonDefaults.buttonColors(),
                         // min, not fixed: two lines of text at 200% font must not be clipped.
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).then(glassSurface),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                     ) {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Spacer(Modifier.width(10.dp))
@@ -388,9 +367,7 @@ private fun DetailScreen(
                     Spacer(Modifier.width(12.dp))
                     FilledTonalIconButton(
                         onClick = { collectionDialog = true },
-                        modifier = Modifier
-                            .size(52.dp)
-                            .then(chipEdge),
+                        modifier = Modifier.size(52.dp),
                         shape = actionShape,
                         colors = chipColors,
                     ) {
@@ -403,7 +380,7 @@ private fun DetailScreen(
                     Spacer(Modifier.width(8.dp))
                     FilledTonalIconButton(
                         onClick = { notificationDialog = true },
-                        modifier = Modifier.size(52.dp).then(chipEdge),
+                        modifier = Modifier.size(52.dp),
                         shape = actionShape,
                         colors = chipColors,
                     ) {
@@ -412,7 +389,7 @@ private fun DetailScreen(
                     Spacer(Modifier.width(8.dp))
                     FilledTonalIconButton(
                         onClick = { addToListDialog = true },
-                        modifier = Modifier.size(52.dp).then(chipEdge),
+                        modifier = Modifier.size(52.dp),
                         shape = actionShape,
                         colors = chipColors,
                     ) {
@@ -442,14 +419,6 @@ private fun DetailScreen(
                 }
                 item(key = "synopsis") { Box(Modifier.navEnter(180)) { Synopsis(anime.synopsis) } }
                 item(key = "info") { Box(Modifier.navEnter(200)) { InfoGrid(anime) } }
-                item(key = "personal") {
-                    PersonalRatingNoteCard(
-                        rating = preference?.personalRating ?: 0,
-                        note = preference?.personalNote.orEmpty(),
-                        onSave = vm::setPersonal,
-                        modifier = Modifier.navEnter(210).padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                    )
-                }
                 state.trailer.takeIf { it.isNotBlank() }?.let { trailer ->
                     item(key = "trailer") {
                         TrailerCard(

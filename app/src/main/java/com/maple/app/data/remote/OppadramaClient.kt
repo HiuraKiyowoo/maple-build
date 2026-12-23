@@ -45,6 +45,19 @@ class OppadramaClient(private val http: OkHttpClient) {
         return emptyList()
     }
 
+    /** Catalogue listing by type ("Drama", "Movie", …), newest updates first. */
+    suspend fun listing(type: String = "", page: Int = 0): List<Anime> {
+        val t = URLEncoder.encode(type.trim(), "UTF-8")
+        val url = buildString {
+            append(SITE).append("/series/")
+            if (page > 0) append("page/").append(page + 1).append("/")
+            append("?")
+            if (t.isNotBlank()) append("type=").append(t).append("&")
+            append("order=update")
+        }
+        return parseCards(get(url)).distinctBy { it.id }
+    }
+
     private suspend fun fetchSearch(query: String, page: Int): List<Anime> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = buildString {
