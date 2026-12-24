@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -189,6 +190,7 @@ private fun HomeScreen(
     var showUpdateSheet by remember { mutableStateOf(false) }
 
     val heroHeight = (LocalConfiguration.current.screenHeightDp * 0.44f).coerceIn(330f, 430f).dp
+    val heroFadeTail = 64.dp
     val solid by remember {
         derivedStateOf {
             val i = listState.firstVisibleItemIndex
@@ -213,9 +215,9 @@ private fun HomeScreen(
         val heroAnime = state.hero.firstOrNull()
         Crossfade(feed.loading && heroAnime == null, animationSpec = tween(Motion.Medium), label = "hero") { loading ->
             if (loading) {
-                SkeletonBox(Modifier.fillMaxWidth().height(heroHeight), RoundedCornerShape(0.dp))
+                SkeletonBox(Modifier.fillMaxWidth().height(heroHeight + heroFadeTail), RoundedCornerShape(0.dp))
             } else if (heroAnime != null) {
-                HomeHero(heroAnime, Modifier.fillMaxWidth().height(heroHeight)) { onAnimeClick(it, "home-hero") }
+                HomeHero(heroAnime, Modifier.fillMaxWidth().height(heroHeight + heroFadeTail), tailPadding = heroFadeTail) { onAnimeClick(it, "home-hero") }
             } else {
                 Spacer(Modifier.fillMaxWidth().height(heroHeight))
             }
@@ -374,12 +376,12 @@ private fun FeedBlock(content: @Composable () -> Unit) {
 
 /** Hero matches the preview: poster centred over a blurred copy, gradient scrim, badge + title + meta. */
 @Composable
-private fun HomeHero(anime: Anime, modifier: Modifier = Modifier, onClick: (Anime) -> Unit) {
+private fun HomeHero(anime: Anime, modifier: Modifier = Modifier, tailPadding: Dp = 0.dp, onClick: (Anime) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val res = LocalContext.current.resources
     val art = anime.poster.ifBlank { anime.cover }
-    Box(modifier.clickable { onClick(anime) }) {
-        NetImage(art, Modifier.fillMaxSize().blur(18.dp, BlurredEdgeTreatment.Unbounded), null)
+    Box(modifier.clipToBounds().clickable { onClick(anime) }) {
+        NetImage(art, Modifier.fillMaxSize().blur(18.dp, BlurredEdgeTreatment.Rectangle), null)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)))
         NetImage(art, Modifier.fillMaxHeight().fillMaxWidth(0.76f).align(Alignment.Center), anime.title)
         Box(
@@ -402,7 +404,7 @@ private fun HomeHero(anime: Anime, modifier: Modifier = Modifier, onClick: (Anim
             ),
         )
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp + tailPadding),
         ) {
             val badge = anime.genres.firstOrNull()?.takeIf { it.isNotBlank() }
                 ?: typeLabel(res, anime.type).takeIf { it.isNotBlank() }
