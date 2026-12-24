@@ -5,9 +5,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +30,6 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,7 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -204,8 +206,6 @@ private fun HomeScreen(
             .distinctBy { it.id }
             .take(4)
     }
-    val top20 = remember(feed) { feed.popular.take(20) }
-    val latestSeries = remember(feed) { feed.latest.filter { it.anime.type.equals("Series", true) } }
     val latestFilm = remember(feed) { feed.latest.filter { !it.anime.type.equals("Series", true) } }
     val todayItems = remember(feed) { feed.today.ifEmpty { feed.thisSeason } }
     val ongoing = remember(feed) { feed.thisSeason.ifEmpty { feed.today }.take(5) }
@@ -268,24 +268,6 @@ private fun HomeScreen(
                         FeedBlock {
                             HomeSection(stringResource(R.string.browse_home_hot), onSeeAll = { onExplore(null) }) {
                                 WiseRow(feed.hot) { onAnimeClick(it, "home-hot") }
-                            }
-                        }
-                    }
-                }
-                if (top20.isNotEmpty()) {
-                    item(key = "top20") {
-                        FeedBlock {
-                            HomeSection(stringResource(R.string.browse_home_top20), onSeeAll = { onExplore(null) }) {
-                                Top20Row(top20) { onAnimeClick(it, "home-top20") }
-                            }
-                        }
-                    }
-                }
-                if (latestSeries.isNotEmpty()) {
-                    item(key = "latestSeries") {
-                        FeedBlock {
-                            HomeSection(stringResource(R.string.browse_home_ep_series), onSeeAll = { onSchedule() }) {
-                                ReleaseRow(latestSeries, badge = stringResource(R.string.common_new_upper)) { onAnimeClick(it, "home-latest-series") }
                             }
                         }
                     }
@@ -478,19 +460,30 @@ private fun HomeSection(
 }
 
 private val CardShape = RoundedCornerShape(3.dp)
+private val MiniShape = RoundedCornerShape(2.dp)
 
 @Composable
-private fun Badge(text: String, modifier: Modifier = Modifier, rounded: Boolean = false) {
+private fun Badge(
+    text: String,
+    modifier: Modifier = Modifier,
+    rounded: Boolean = false,
+    chip: Boolean = false,
+) {
     val colors = MaterialTheme.colorScheme
+    val shape = if (rounded) RoundedCornerShape(3.dp) else RoundedCornerShape(bottomEnd = 4.dp)
     Text(
         text,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
         fontWeight = FontWeight.ExtraBold,
-        color = colors.onPrimary,
+        color = if (chip) colors.primary else colors.onPrimary,
         maxLines = 1,
         modifier = modifier
-            .clip(if (rounded) RoundedCornerShape(3.dp) else RoundedCornerShape(bottomEnd = 4.dp))
-            .background(colors.primary)
+            .clip(if (chip) RoundedCornerShape(3.dp) else shape)
+            .background(if (chip) Color.Black.copy(alpha = 0.72f) else colors.primary)
+            .then(
+                if (chip) Modifier.border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(3.dp))
+                else Modifier,
+            )
             .padding(horizontal = 6.dp, vertical = 3.dp),
     )
 }
@@ -501,12 +494,13 @@ private fun LandscapeCard(
     anime: Anime,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    aspect: Float = 16f / 10.8f,
+    aspect: Float = 16f / 9.6f,
     titleSize: Int = 16,
     badge: String? = null,
     cat: String? = null,
     ep: String? = null,
     rank: String? = null,
+    mini: Boolean = false,
 ) {
     val res = LocalContext.current.resources
     val colors = MaterialTheme.colorScheme
@@ -516,7 +510,7 @@ private fun LandscapeCard(
     }
     val epText = ep ?: listOf(anime.displayYear, anime.duration).firstOrNull { it.isNotBlank() }.orEmpty()
     Column(modifier.clickable { onClick() }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(CardShape).background(colors.surfaceContainerHigh)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(aspect).clip(CardShape).background(colors.surfaceContainerHigh)) {
             NetImage(anime.cover.ifBlank { anime.poster }, Modifier.fillMaxSize(), anime.title)
             Box(
                 Modifier.fillMaxSize().background(
@@ -528,16 +522,39 @@ private fun LandscapeCard(
                 ),
             )
             if (rank != null) {
-                Badge(rank, Modifier.align(Alignment.TopStart).padding(7.dp), rounded = true)
+                Badge(rank, Modifier.align(Alignment.TopStart).padding(7.dp), rounded = true, chip = true)
             } else if (!badge.isNullOrBlank()) {
-                Badge(badge, Modifier.align(Alignment.TopStart))
+                Badge(badge, Modifier.align(Alignment.TopStart), chip = true)
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 9.dp, vertical = 7.dp)) {
+            val miniW = maxWidth * 0.23f
+            if (mini) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                        .width(miniW)
+                        .aspectRatio(2f / 3f)
+                        .shadow(6.dp, MiniShape)
+                        .clip(MiniShape)
+                        .background(colors.surfaceContainerHigh)
+                        .border(1.dp, Color.White.copy(alpha = 0.20f), MiniShape),
+                ) {
+                    NetImage(anime.poster.ifBlank { anime.cover }, Modifier.fillMaxSize(), anime.title)
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(
+                    start = if (mini) 8.dp + miniW + 9.dp else 9.dp,
+                    end = 9.dp,
+                    bottom = 9.dp,
+                ),
+            ) {
                 if (catText.isNotBlank()) {
                     Text(
-                        catText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        catText.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
                         color = colors.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -546,9 +563,9 @@ private fun LandscapeCard(
                 if (epText.isNotBlank()) {
                     Text(
                         epText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -590,7 +607,7 @@ private fun PicksGrid(items: List<Anime>, onClick: (Anime) -> Unit) {
 
 @Composable
 private fun WiseRow(items: List<Anime>, onClick: (Anime) -> Unit) {
-    val w = (LocalConfiguration.current.screenWidthDp * 0.84f).dp
+    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -600,29 +617,10 @@ private fun WiseRow(items: List<Anime>, onClick: (Anime) -> Unit) {
                 anime,
                 onClick = { onClick(anime) },
                 modifier = Modifier.width(w),
-                aspect = 16f / 9f,
+                aspect = 16f / 9.6f,
                 titleSize = 17,
                 badge = stringResource(R.string.browse_home_hot),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Top20Row(items: List<Anime>, onClick: (Anime) -> Unit) {
-    val w = (LocalConfiguration.current.screenWidthDp * 0.68f).dp
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        itemsIndexed(items, key = { _, a -> a.id }) { index, anime ->
-            LandscapeCard(
-                anime,
-                onClick = { onClick(anime) },
-                modifier = Modifier.width(w),
-                aspect = 16f / 10.8f,
-                titleSize = 17,
-                rank = "No. ${index + 1}",
+                mini = true,
             )
         }
     }
@@ -641,11 +639,12 @@ private fun ReleaseRow(items: List<LatestRelease>, badge: String, onClick: (Anim
                 a,
                 onClick = { onClick(a) },
                 modifier = Modifier.width(w),
-                aspect = 16f / 10.8f,
+                aspect = 16f / 9.6f,
                 titleSize = 17,
                 badge = badge,
                 cat = a.genres.firstOrNull()?.takeIf { it.isNotBlank() } ?: typeLabel(LocalContext.current.resources, a.type),
                 ep = release.episodeLabel.ifBlank { a.displayYear },
+                mini = true,
             )
         }
     }
@@ -663,9 +662,10 @@ private fun FreshRow(items: List<Anime>, onClick: (Anime) -> Unit) {
                 anime,
                 onClick = { onClick(anime) },
                 modifier = Modifier.width(w),
-                aspect = 16f / 10.8f,
+                aspect = 16f / 9.6f,
                 titleSize = 17,
                 badge = stringResource(R.string.browse_home_new_added),
+                mini = true,
             )
         }
     }
@@ -683,10 +683,11 @@ private fun FeatureRow(items: List<Anime>, onClick: (Anime) -> Unit) {
                 anime,
                 onClick = { onClick(anime) },
                 modifier = Modifier.width(w),
-                aspect = 16f / 10.8f,
+                aspect = 16f / 9.6f,
                 titleSize = 17,
                 cat = anime.genres.firstOrNull()?.takeIf { it.isNotBlank() } ?: typeLabel(LocalContext.current.resources, anime.type),
                 ep = anime.displayYear.ifBlank { anime.status },
+                mini = true,
             )
         }
     }
@@ -702,29 +703,6 @@ private fun TodayRow(items: List<Anime>, onClick: (Anime) -> Unit) {
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "brand-tile") {
-            Column(
-                Modifier.width(w).aspectRatio(4f / 4.95f).clip(CardShape)
-                    .background(Brush.linearGradient(listOf(colors.primary, colors.tertiary))),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    "maple",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = colors.onPrimary,
-                    letterSpacing = (-0.03).em,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.browse_home_today).uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.2.sp),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = colors.onPrimary.copy(alpha = 0.75f),
-                )
-            }
-        }
         items(items, key = { it.id }) { anime ->
             Column(Modifier.width(w).clickable { onClick(anime) }) {
                 Box(Modifier.fillMaxWidth().aspectRatio(4f / 4.95f).clip(CardShape).background(colors.surfaceContainerHigh)) {
@@ -783,6 +761,7 @@ private fun FeatureGrid(items: List<Anime>, badge: String, onClick: (Anime) -> U
             aspect = 16f / 9.4f,
             titleSize = 17,
             badge = badge,
+            mini = true,
         )
         if (minis.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
